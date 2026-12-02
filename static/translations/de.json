@@ -74,10 +74,10 @@
     "import_btn_label": "Importieren",
     "import_replace_label": "Vorhandene Daten beim Import ersetzen (sonst zusammenführen)",
     "backup_help": "Exportiert Einstellungen, WLED-Geräte und Bauteile als JSON-Datei. Hochgeladene Bilder sind nicht enthalten.",
-    "item_name_label": "Artikelname",
+    "item_name_label": "Bauteilname",
     "front_led_color": "Farbe vorne",
     "back_led_color": "Farbe hinten",
-    "front_back_color_help": "Artikel vorne in der Schublade leuchten in der Farbe für vorne, Artikel hinten in der Farbe für hinten.",
+    "front_back_color_help": "Bauteile vorne in der Schublade leuchten in der Farbe für vorne, Bauteile hinten in der Farbe für hinten.",
     "item_placement_label": "Position in der Schublade",
     "placement_front": "Vorne",
     "placement_back": "Hinten",
@@ -93,7 +93,7 @@
     "number_min_one": "Muss mindestens 1 sein.",
     "esp_row_layout_invalid": "Durch Kommas getrennte ganze Zahlen verwenden, z. B. 6,6,6,3,3.",
     "pulse_empty_label": "Pulsieren, wenn nicht vorrätig",
-    "pulse_empty_help": "Artikel ohne Bestand leuchten in ihrer normalen Farbe und pulsieren dabei in dieser Farbe.",
+    "pulse_empty_help": "Bauteile ohne Bestand leuchten in ihrer normalen Farbe und pulsieren dabei in dieser Farbe.",
     "sort_by_label": "Sortieren nach (erneut klicken zum Umkehren)",
     "group_by_label": "Gruppieren nach",
     "group_none": "Keine Gruppierung",
@@ -157,5 +157,7 @@
     "clear_filters": "Suche und Filter zurücksetzen",
     "previous_btn_label": "Zurück",
     "inventur_saved_hint": "Änderungen werden sofort gespeichert.",
-    "done_btn_label": "Fertig"
+    "done_btn_label": "Fertig",
+    "locate_unreachable": "WLED-Box {box} ist nicht erreichbar. Prüfe, ob sie eingeschaltet und verbunden ist.",
+    "locate_busy": "Zu viele Anfragen gleichzeitig, versuche es gleich noch einmal."
 }

@@ -157,5 +157,7 @@
     "clear_filters": "Effacer la recherche et les filtres",
     "previous_btn_label": "Précédent",
     "inventur_saved_hint": "Les modifications sont enregistrées immédiatement.",
-    "done_btn_label": "Terminé"
+    "done_btn_label": "Terminé",
+    "locate_unreachable": "La boîte WLED {box} est injoignable. Vérifiez qu'elle est allumée et connectée.",
+    "locate_busy": "Trop de demandes à la fois, réessayez dans un instant."
 }

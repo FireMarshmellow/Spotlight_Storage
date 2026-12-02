@@ -436,7 +436,7 @@ def item(id):
                 return jsonify({'error': 'Item not found'}), 404
             error = locate_item(item)
             if error:
-                return jsonify({'error': error}), 429 if error == LOCATE_BUSY else 404
+                return locate_error_response(error)
             return jsonify({'success': True})
         else:
             return jsonify({'error': 'Invalid action'}), 400
@@ -529,6 +529,26 @@ def pulse_leds(ip, indices, color, pulse_color, duration):
     return False
 
 
+class LocateError(str):
+    """An error message (it is a str) with the HTTP status and a code the page can translate."""
+
+    def __new__(cls, message, status=404, code='', **details):
+        obj = super().__new__(cls, message)
+        obj.status, obj.code, obj.details = status, code, details
+        return obj
+
+    def to_json(self):
+        return {'error': str(self), 'code': self.code, **self.details}
+
+
+def locate_error_response(error):
+    if error == LOCATE_BUSY:
+        return jsonify({'error': error, 'code': 'busy'}), 429
+    if isinstance(error, LocateError):
+        return jsonify(error.to_json()), error.status
+    return jsonify({'error': error}), 404
+
+
 def locate_item(item, background=True):
     """Light up an item's LEDs. Returns an error message, or None on success.
 
@@ -537,7 +557,12 @@ def locate_item(item, background=True):
     """
     ip, esp = resolve_esp(item)
     if esp is None:
-        return 'No ESP configured for this item. Edit the item and select an ESP.'
+        return LocateError('No ESP configured for this item. Edit the item and select an ESP.', 404, 'no_esp')
+    # Only say "lighting up" when the box actually answers
+    if not wled_reachable(ip):
+        return LocateError(f"WLED box '{esp['name']}' ({ip}) is not reachable. "
+                           "Check that it is powered on and connected to the network.", 503, 'wled_unreachable',
+                           box=esp['name'])
     args = (item['position'], ip, esp, item['quantity'], False,
             item.get('placement') or 'front', item.get('locate_color') or '')
     if not background:
@@ -618,7 +643,7 @@ def api_locate_item(item_id):
         return jsonify({'error': 'Item not found'}), 404
     error = locate_item(item, background=True)
     if error:
-        return jsonify({'error': error}), 429 if error == LOCATE_BUSY else 404
+        return locate_error_response(error)
     return jsonify(item_to_api(item)), 200
 
 
@@ -684,6 +709,36 @@ def max_leds():
         return 1995
 
 
+# Before a locate, check the box answers (1 s); a positive answer is trusted for
+# a short while so locating stays instant. Failed LED requests clear it.
+WLED_PROBE_TIMEOUT = 1.0
+WLED_STATUS_TTL = 30  # seconds
+_wled_status = {}
+_wled_status_lock = threading.Lock()
+
+
+def remember_wled_status(host, ok):
+    with _wled_status_lock:
+        _wled_status[host] = (ok, time.monotonic())
+
+
+def wled_reachable(target):
+    host = wled_host(target)
+    if host is None:
+        return False
+    with _wled_status_lock:
+        cached = _wled_status.get(host)
+    if cached and cached[0] and time.monotonic() - cached[1] < WLED_STATUS_TTL:
+        return True
+    try:
+        response = requests.get(f"http://{host}/json/info", timeout=WLED_PROBE_TIMEOUT, allow_redirects=False)
+        ok = response.status_code == 200
+    except requests.RequestException:
+        ok = False
+    remember_wled_status(host, ok)
+    return ok
+
+
 def send_request(target_ip, data, timeout=0.2):
     host = wled_host(target_ip)
     if host is None:
@@ -698,15 +753,19 @@ def send_request(target_ip, data, timeout=0.2):
         if response.status_code == 200:
             # Success
             app.request_amount += 1
+            remember_wled_status(host, True)
         else:
             # Handle other status codes (e.g., 404, 500, etc.) as needed
             print(f"Request failed with status code {response.status_code}")
+            remember_wled_status(host, False)
     except Timeout as e:
         # Handle timeout errors
         print(f"Timeout error: {e}")
+        remember_wled_status(host, False)
     except requests.RequestException as e:
         # Connection refused, DNS failure, ...
         print(f"Connection error: {e}")
+        remember_wled_status(host, False)
 
 
 def get_total_leds(ip):
@@ -856,6 +915,10 @@ def test_lights():
         esp = db.get_esp_settings_by_ip(ip)
         if esp is None:
             return {'error': f'Unknown ESP {ip!r}'}, 404
+        if not wled_reachable(esp['esp_ip']):
+            return LocateError(f"WLED box '{esp['name']}' ({esp['esp_ip']}) is not reachable. "
+                               "Check that it is powered on and connected to the network.", 503,
+                               'wled_unreachable', box=esp['name']).to_json(), 503
         jobs.append((json.dumps(positions), esp['esp_ip'], esp))
     for positions_json, ip, esp in jobs:
         if not submit_locate(light, positions_json, ip, esp, 1, True, placement, color):

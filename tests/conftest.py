@@ -24,6 +24,7 @@ def fresh_db(tmp_path, monkeypatch):
     db.create_combined_db().close()
     app_module.app.previous_positions = []
     app_module.app.delSegments = ""
+    app_module._wled_status.clear()
     # Run LED jobs inline instead of on the background worker, without waiting
     # for the "stay lit" timeout, so tests are fast and deterministic.
     jobs = []
@@ -68,6 +69,7 @@ def wled(monkeypatch):
     recorder = WledRecorder()
     monkeypatch.setattr(app_module, 'send_request', recorder.send)
     monkeypatch.setattr(app_module, 'get_total_leds', lambda ip: 10)
+    monkeypatch.setattr(app_module, 'wled_reachable', lambda ip: True)
     monkeypatch.setattr(app_module.time, 'sleep', lambda s: None)
     return recorder
 

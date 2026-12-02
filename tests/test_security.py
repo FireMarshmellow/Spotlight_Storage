@@ -346,6 +346,7 @@ def test_search_limit_is_capped(client):
 def test_full_locate_queue_returns_429(client, monkeypatch):
     make_esp()
     item_id = make_item()
+    monkeypatch.setattr(app_module, 'wled_reachable', lambda ip: True)
     monkeypatch.setattr(app_module, 'submit_locate', lambda func, *args: False)
     assert client.post(f'/api/items/{item_id}/locate').status_code == 429
     assert client.post(f'/api/items/{item_id}', data={'action': 'locate'}).status_code == 429

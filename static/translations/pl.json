@@ -157,5 +157,7 @@
     "clear_filters": "Wyczyść wyszukiwanie i filtry",
     "previous_btn_label": "Wstecz",
     "inventur_saved_hint": "Zmiany są zapisywane od razu.",
-    "done_btn_label": "Gotowe"
+    "done_btn_label": "Gotowe",
+    "locate_unreachable": "Pudełko WLED {box} jest nieosiągalne. Sprawdź, czy jest włączone i podłączone.",
+    "locate_busy": "Zbyt wiele żądań naraz, spróbuj ponownie za chwilę."
 }

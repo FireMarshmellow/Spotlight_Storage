@@ -157,5 +157,7 @@
     "clear_filters": "Clear search and filters",
     "previous_btn_label": "Previous",
     "inventur_saved_hint": "Changes are saved immediately.",
-    "done_btn_label": "Done"
+    "done_btn_label": "Done",
+    "locate_unreachable": "WLED box {box} is not reachable. Check that it is powered on and connected.",
+    "locate_busy": "Too many lights at once, try again in a moment."
 }

@@ -157,5 +157,7 @@
     "clear_filters": "Tyhjennä haku ja suodattimet",
     "previous_btn_label": "Edellinen",
     "inventur_saved_hint": "Muutokset tallennetaan heti.",
-    "done_btn_label": "Valmis"
+    "done_btn_label": "Valmis",
+    "locate_unreachable": "WLED-laatikkoon {box} ei saada yhteyttä. Tarkista, että se on päällä ja verkossa.",
+    "locate_busy": "Liian monta pyyntöä kerralla, yritä hetken kuluttua uudelleen."
 }

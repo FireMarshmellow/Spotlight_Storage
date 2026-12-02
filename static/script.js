@@ -94,6 +94,16 @@ function confirmDialog({ title, text, ok, okClass = 'btn-danger' }) {
 // Locate: light the drawer, and tell the user it happened (or why not)
 // ---------------------------------------------------------------------------
 // options.quiet: only report errors (the caller already shows which item is lit)
+// Server errors for locate / Test LEDs, translated where the server sends a code
+function locateErrorText(data) {
+    if (data && data.code === 'wled_unreachable') {
+        return tf('locate_unreachable', 'WLED box {box} is not reachable. Check that it is powered on and connected.',
+            { box: data.box || '' });
+    }
+    if (data && data.code === 'busy') return t('locate_busy', 'Too many lights at once, try again in a moment.');
+    return (data && data.error) || t('locate_failed', 'Could not light up this item.');
+}
+
 function locateItem(item, options = {}) {
     const card = document.querySelector(`#items-container-grid > [data-id="${item.id}"] .item-card`);
     return fetch(`/api/items/${item.id}`, {
@@ -104,7 +114,7 @@ function locateItem(item, options = {}) {
         .then(response => response.json().catch(() => ({})).then(data => ({ ok: response.ok, data })))
         .then(({ ok, data }) => {
             if (!ok) {
-                showToast(data.error || t('locate_failed', 'Could not light up this item.'), 'danger', { group: 'locate' });
+                showToast(locateErrorText(data), 'danger', { group: 'locate' });
                 return false;
             }
             if (!options.quiet) {
@@ -873,6 +883,9 @@ function applyItemFilters() {
     const searchText = (document.getElementById('search').value || '').trim().toLowerCase();
     const espFilters = (typeof filterESP !== 'undefined' ? filterESP : []).map(f => String(f).toLowerCase());
     const tagFilters = (typeof filterTags !== 'undefined' ? filterTags : []).map(f => String(f).toLowerCase());
+
+    // The box chip on cards is redundant while one box is shown or the grid is grouped by box
+    grid.classList.toggle('hide-box-chips', espFilters.length > 0 || groupBy === 'box' || groupBy === 'box_placement');
 
     grid.querySelectorAll(':scope > [data-id]').forEach(card => {
         const haystack = [card.dataset.name, card.dataset.articleNumber, card.dataset.storageLocation]

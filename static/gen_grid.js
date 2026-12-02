@@ -448,7 +448,10 @@ function TestLights() {
         body: JSON.stringify(data),
     })
         .then(response => {
-            if (!response.ok) showToast(t('led_request_failed', 'The WLED nodes did not accept the request.'), 'danger');
+            if (response.ok) return;
+            return response.json().catch(() => ({})).then(data => {
+                showToast(data.code ? locateErrorText(data) : t('led_request_failed', 'The WLED nodes did not accept the request.'), 'danger');
+            });
         })
         .catch((error) => {
             console.error('Error:', error);

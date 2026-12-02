@@ -283,3 +283,44 @@ def test_extra_security_headers_and_local_scripts_only(client):
     assert resp.headers['Cross-Origin-Opener-Policy'] == 'same-origin'
     assert 'camera=()' in resp.headers['Permissions-Policy']
     assert "script-src 'self';" in resp.headers['Content-Security-Policy']
+
+
+# ------------------------------------------------- locate: is the box there?
+
+def test_locate_reports_an_unreachable_box(client, wled, monkeypatch):
+    monkeypatch.setattr(app_module, 'wled_reachable', lambda ip: False)
+    make_esp(name='Shelf A')
+    item_id = make_item()
+    for resp in (client.post(f'/api/items/{item_id}', data={'action': 'locate'}),
+                 client.post(f'/api/items/{item_id}/locate'),
+                 client.post('/test_lights', json={'10.0.0.5': [1]})):
+        assert resp.status_code == 503
+        assert resp.get_json()['code'] == 'wled_unreachable' and resp.get_json()['box'] == 'Shelf A'
+    assert wled.calls == []          # nothing queued, nothing pretended
+
+
+def test_reachability_probe_is_cached_only_when_positive(monkeypatch):
+    probes = []
+
+    class Reply:
+        status_code = 200
+
+    def fake_get(url, **kwargs):
+        probes.append(url)
+        assert kwargs.get('timeout') and kwargs.get('allow_redirects') is False
+        if fail:
+            raise app_module.requests.ConnectionError('offline')
+        return Reply()
+
+    monkeypatch.setattr(app_module.requests, 'get', fake_get)
+    fail = True
+    assert app_module.wled_reachable('10.0.0.5') is False
+    assert app_module.wled_reachable('10.0.0.5') is False     # offline is re-checked every time
+    assert len(probes) == 2
+    fail = False
+    assert app_module.wled_reachable('10.0.0.5') is True
+    assert app_module.wled_reachable('10.0.0.5') is True      # answered recently: no new probe
+    assert len(probes) == 3
+    app_module.remember_wled_status('10.0.0.5', False)        # a failed LED request
+    assert app_module.wled_reachable('10.0.0.5') is True and len(probes) == 4
+    assert app_module.wled_reachable('8.8.8.8') is False and len(probes) == 4   # public: never contacted

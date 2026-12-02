@@ -157,5 +157,7 @@
     "clear_filters": "Zoekopdracht en filters wissen",
     "previous_btn_label": "Vorige",
     "inventur_saved_hint": "Wijzigingen worden direct opgeslagen.",
-    "done_btn_label": "Klaar"
+    "done_btn_label": "Klaar",
+    "locate_unreachable": "WLED-doos {box} is niet bereikbaar. Controleer of hij aan staat en verbonden is.",
+    "locate_busy": "Te veel verzoeken tegelijk, probeer het zo opnieuw."
 }

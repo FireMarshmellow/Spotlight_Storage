@@ -279,6 +279,10 @@ span.required::after {
 }
 
 /* Small chips under the title: front/back and box */
+.hide-box-chips .item-box-chip {
+    display: none !important;
+}
+
 .item-chip {
     display: inline-flex;
     align-items: center;
