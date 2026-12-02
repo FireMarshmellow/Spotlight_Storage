@@ -5,8 +5,8 @@ FROM python:3.13-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243
 ARG VCS_REF
 ARG BUILD_DATE
 
-ENV MIMOSA_VERSION=V4-2024.09.1dev
-ENV MIMOSA_DOCKER_VERSION=2024.09.2dev
+ENV SPOTLIGHT_VERSION=V4-2024.09.1dev
+ENV SPOTLIGHT_DOCKER_VERSION=2024.09.2dev
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 WORKDIR /app
@@ -31,7 +31,7 @@ RUN sh ./setup.sh && \
     cp -r /app/static/translations /app/translations-builtin && \
     mkdir -p /app/data /app/images /app/logs && \
     chown -R app:app /app && \
-    echo "$(date "+%d.%m.%Y %T") Spotlight Storage Docker ${MIMOSA_DOCKER_VERSION} Built from Spotlight Storage ${MIMOSA_VERSION}" >> /build_date.info
+    echo "$(date "+%d.%m.%Y %T") Spotlight Storage Docker ${SPOTLIGHT_DOCKER_VERSION} Built from Spotlight Storage ${SPOTLIGHT_VERSION}" >> /build_date.info
 
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh

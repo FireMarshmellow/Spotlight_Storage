@@ -106,11 +106,66 @@ def test_item_api_validates_placement_and_colour(client):
     assert db.get_item(created['id'])['placement'] == 'front'
 
 
-def test_out_of_stock_item_is_shown_red(client, wled):
-    make_esp(locate_colors=['#00ff00'])
+def _pulse_settings(pulse_empty=True, pulse_color='#ff0000', timeout=1):
+    db.update_settings({'brightness': 100, 'timeout': timeout, 'lightMode': 'dark',
+                        'colors': ['#000000', '#00ff00', '#0000ff'], 'language': 'en',
+                        'pulse_empty': pulse_empty, 'pulse_color': pulse_color})
+
+
+def _colours_sent(wled):
+    """Colour of LED payloads in order (first colour of each per-LED payload)."""
+    return [data['seg']['i'][1] for _, data in wled.calls
+            if data.get('on') and isinstance(data.get('seg'), dict) and data['seg'].get('i')
+            and len(data['seg']['i']) < 10]
+
+
+def test_out_of_stock_item_uses_its_colour_and_pulses(client, wled):
+    _pulse_settings(pulse_color='#ff0000', timeout=1)  # 1 s = 2 pulse steps
+    make_esp()
     item_id = make_item(position='[2]', quantity=0)
     client.post(f'/api/items/{item_id}', data={'action': 'locate'})
-    assert wled.lit() == [(1, 'FF0000')]
+    assert wled.lit() == [(1, '00ff00')]                       # normal front colour, not red
+    assert _colours_sent(wled) == ['00ff00', 'ff0000', '00ff00']  # lit, pulse, back to normal
+    assert wled.calls[-1][1]['seg']['i'][1] == '000000'          # then off after the timeout
+
+
+def test_out_of_stock_pulse_can_be_turned_off(client, wled):
+    _pulse_settings(pulse_empty=False)
+    make_esp()
+    item_id = make_item(position='[2]', quantity=0)
+    client.post(f'/api/items/{item_id}', data={'action': 'locate'})
+    assert _colours_sent(wled) == ['00ff00']
+
+
+def test_items_in_stock_never_pulse(client, wled):
+    _pulse_settings()
+    make_esp()
+    item_id = make_item(position='[2]', quantity=3)
+    client.post(f'/api/items/{item_id}', data={'action': 'locate'})
+    assert _colours_sent(wled) == ['00ff00']
+
+
+def test_pulse_stops_when_a_newer_locate_arrives(client, wled, monkeypatch):
+    _pulse_settings(timeout=60)
+    monkeypatch.setattr(app_module, 'wait_or_interrupt', lambda seconds: True)  # newer job queued
+    make_esp()
+    item_id = make_item(position='[2]', quantity=0)
+    client.post(f'/api/items/{item_id}', data={'action': 'locate'})
+    assert _colours_sent(wled) == ['00ff00']
+
+
+def test_pulse_settings_are_saved_and_validated(client):
+    good = {'brightness': 100, 'timeout': 5, 'lightMode': 'dark', 'colors': ['#000000', '#00ff00', '#0000ff'],
+            'language': 'en', 'pulse_empty': False, 'pulse_color': '#FFAA00'}
+    assert client.post('/api/settings', json=good).status_code == 200
+    settings = client.get('/api/settings').get_json()
+    assert settings['pulse_empty'] is False and settings['pulse_color'] == '#ffaa00'
+    assert client.post('/api/settings', json={**good, 'pulse_color': 'orange'}).status_code == 400
+    # Older clients that do not send the pulse fields get the defaults
+    legacy = {k: v for k, v in good.items() if not k.startswith('pulse')}
+    assert client.post('/api/settings', json=legacy).status_code == 200
+    settings = client.get('/api/settings').get_json()
+    assert settings['pulse_empty'] is True and settings['pulse_color'] == db.DEFAULT_PULSE_COLOR
 
 
 def test_locate_without_matching_esp_returns_404(client, wled):

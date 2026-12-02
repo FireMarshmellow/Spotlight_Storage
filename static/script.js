@@ -192,20 +192,15 @@ async function addItem(event) {
         return;
     }
 
-    const grid = document.getElementById('items-container-grid');
     if (editing) {
         item.id = itemId;
         const index = fetchedItems.findIndex(i => i.id === itemId);
         if (index !== -1) fetchedItems[index] = { ...fetchedItems[index], ...item };
-        const col = grid.querySelector(`div[data-id="${itemId}"]`);
-        const updatedCol = createItem(item);
-        if (col) grid.replaceChild(updatedCol, col); else grid.appendChild(updatedCol);
+        else fetchedItems.push(item);
     } else {
         fetchedItems.push(data);
-        grid.appendChild(createItem(data));
     }
-    lucide.createIcons();
-    initialiseTooltips();
+    renderItems();
     fetchDataAndLoadTags();
 
     // Reset editing flag, remove local storage, and reset the modal
@@ -299,11 +294,13 @@ function loadItems() {
 
 }
 
+const ITEM_IMAGE_PLACEHOLDER = '<span class="item-img-placeholder"><i data-lucide="image-off"></i></span>';
+
 // Function to create an HTML element representing an item
 function createItem(item) {
     // Create a new column element with Bootstrap classes
     const col = document.createElement('div');
-    col.classList.add('col-6', 'col-sm-4', 'col-md-3', 'col-xl-2');
+    col.classList.add('col-6', 'col-sm-4', 'col-md-3', 'col-xl-2', 'd-flex');
     // Set dataset attributes to store item information
     item.id = parseInt(item.id, 10);
     col.dataset.id = item.id;
@@ -337,13 +334,13 @@ function createItem(item) {
     // Set inner HTML for the created column
     col.innerHTML = `
     <div class="card overflow-hidden position-relative h-100 w-100 item-card">
-        <!-- Image container with tooltip -->
-        <div class="overflow-hidden d-flex justify-content-center">
-            <img src="${safeImage}" class="card-img-top dynamic-img" alt="${safeName}">
+        <!-- Fixed-height image area (placeholder without image) keeps all cards aligned -->
+        <div class="item-img-box" role="button" tabindex="0" title="${escapeHtml(t('locate_btn_label', 'Locate'))}">
+            ${safeImage ? `<img src="${safeImage}" class="item-img" alt="${safeName}" loading="lazy">` : ITEM_IMAGE_PLACEHOLDER}
         </div>
 
         <!-- Card body with item details and buttons -->
-        <div class="card-body p-2">
+        <div class="card-body p-2 d-flex flex-column">
             <!-- Link to the item -->
             <a href="${safeLink}" target="_blank" rel="noopener noreferrer" class="card-title-link">
                 <h5 id="link-btn-${item.id}" class="card-title" data-bs-toggle="tooltip" title="Shop for more">${safeName}</h5>
@@ -351,8 +348,8 @@ function createItem(item) {
             ${metaHtml}
             ${placementHtml}
 
-            <!-- Buttons for locating, editing, and dropdown menu -->
-            <div class="d-flex justify-content-between align-items-center mb-2">
+            <!-- Buttons for locating, editing, and dropdown menu (pinned to the card bottom) -->
+            <div class="d-flex justify-content-between align-items-center mb-2 mt-auto">
                 <button class="btn btn-outline-info locate-btn" id="locate-btn-${item.id}" data-bs-toggle="tooltip" title="Locate" data-item-id="${item.id}">
                     <span class="icon-n4px"><i data-lucide="lightbulb"></i></span>
                 </button>
@@ -394,13 +391,22 @@ function createItem(item) {
         handleQuantityChange(item, 1); // Increase quantity by 1
     });
 
-    col.querySelector('.card-img-top').addEventListener('click', () => {
-        fetch(`/api/items/${item.id}`, {
-            method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            body: new URLSearchParams({ action: "locate" }),
-        }).catch((error) => console.error(error));
-    });
+    // Clicking the image locates the item; a broken image shows the placeholder
+    const imageBox = col.querySelector('.item-img-box');
+    const locateFromImage = () => fetch(`/api/items/${item.id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ action: "locate" }),
+    }).catch((error) => console.error(error));
+    imageBox.addEventListener('click', locateFromImage);
+    imageBox.addEventListener('keydown', (e) => { if (e.key === 'Enter') locateFromImage(); });
+    const img = imageBox.querySelector('img');
+    if (img) {
+        img.addEventListener('error', () => {
+            imageBox.innerHTML = ITEM_IMAGE_PLACEHOLDER;
+            lucide.createIcons({ nodes: [imageBox] });
+        }, { once: true });
+    }
 
     col.querySelector('.locate-btn').addEventListener('click', () => {
         fetch(`/api/items/${item.id}`, {
@@ -413,17 +419,13 @@ function createItem(item) {
     col.querySelector('.delete-btn').addEventListener('click', () => {
         const response = confirm(`Are you sure you want to delete ${String(item.name)}?`);
         const id = item.id;
-        const itemsContainer = document.getElementById('items-container-grid');
         if (response) {
             // Delete item from database
             fetch(`/api/items/${id}`, { method: "DELETE" })
                 .then(() => {
-                    const col = itemsContainer.querySelector(`div[data-id="${id}"]`);
-                    col.parentNode.removeChild(col);
-                    const deleteTooltip = bootstrap.Tooltip.getInstance(col.querySelector('.delete-btn'));
-                    if (deleteTooltip) {
-                        deleteTooltip.hide();
-                    }
+                    document.querySelectorAll('.tooltip').forEach(tip => tip.remove());
+                    fetchedItems = fetchedItems.filter(i => i.id !== id);
+                    renderItems();
                     fetchDataAndLoadTags();
                 })
                 .catch((error) => console.error(error));
@@ -550,6 +552,7 @@ function handleQuantityChange(item, changeValue) {
                 currentQuantity = 0; // Ensure quantity doesn't go below 0
             }
             quantityElement.textContent = currentQuantity.toString(); // Update the displayed quantity
+            item.quantity = currentQuantity;
 
             // Create the updated item object
             const updatedItem = { quantity: currentQuantity };
@@ -578,16 +581,201 @@ function handleQuantityChange(item, changeValue) {
 
 
 function generateItemsGrid() {
-    const itemsContainer = document.getElementById('items-container-grid');
-    // Clear previous content in the container if needed
-    itemsContainer.innerHTML = '';
-    fetchedItems.forEach((item) => {
-        const col = createItem(item)
-        itemsContainer.appendChild(col);
+    renderItems();
+}
+
+// ---------------------------------------------------------------------------
+// Sorting, grouping and filtering. The grid is always rebuilt from
+// fetchedItems, then search / box tab / tag filters are applied on top.
+// ---------------------------------------------------------------------------
+const SORT_KEYS = ['id', 'name', 'quantity', 'position', 'ip'];
+const GROUP_KEYS = ['none', 'box', 'placement', 'box_placement'];
+let sortState = { key: 'id', dir: 1 };
+let groupBy = 'none';
+try {
+    const saved = JSON.parse(localStorage.getItem('item_view') || '{}');
+    if (SORT_KEYS.includes(saved.key)) sortState = { key: saved.key, dir: saved.dir === -1 ? -1 : 1 };
+    if (GROUP_KEYS.includes(saved.group)) groupBy = saved.group;
+} catch (e) { /* storage blocked: use defaults */ }
+
+function saveItemView() {
+    try { localStorage.setItem('item_view', JSON.stringify({ ...sortState, group: groupBy })); } catch (e) { /* ignore */ }
+}
+
+const itemCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+function knownEsps() {
+    return typeof ESPs !== 'undefined' && Array.isArray(ESPs) ? ESPs : [];
+}
+
+// Items reference their box by IP or by name
+function espForItem(item) {
+    const ref = String(item.ip || '').toLowerCase();
+    return knownEsps().find(e => String(e.esp_ip || '').toLowerCase() === ref || String(e.name || '').toLowerCase() === ref) || null;
+}
+
+function boxName(item) {
+    const esp = espForItem(item);
+    return esp ? esp.name : (item.ip || t('group_no_box', 'No box'));
+}
+
+function boxOrder(item) {
+    const index = knownEsps().indexOf(espForItem(item));
+    return index === -1 ? knownEsps().length : index;
+}
+
+function itemPositions(item) {
+    if (Array.isArray(item.position)) return item.position;
+    return String(item.position || '').replace(/[\[\]\s]/g, '').split(',').map(Number).filter(n => !isNaN(n) && n > 0);
+}
+
+function firstPosition(item) {
+    const positions = itemPositions(item);
+    return positions.length ? Math.min(...positions) : Number.MAX_SAFE_INTEGER;
+}
+
+function compareItems(a, b) {
+    let result;
+    switch (sortState.key) {
+        case 'name': result = itemCollator.compare(a.name || '', b.name || ''); break;
+        case 'quantity': result = (Number(a.quantity) || 0) - (Number(b.quantity) || 0); break;
+        case 'position': result = firstPosition(a) - firstPosition(b) || boxOrder(a) - boxOrder(b); break;
+        case 'ip': result = boxOrder(a) - boxOrder(b) || itemCollator.compare(boxName(a), boxName(b))
+            || firstPosition(a) - firstPosition(b); break;
+        default: result = Number(a.id) - Number(b.id);
+    }
+    return (result || Number(a.id) - Number(b.id)) * sortState.dir;
+}
+
+function groupOf(item) {
+    const back = item.placement === 'back';
+    const placementLabel = back ? t('placement_back', 'Back') : t('placement_front', 'Front');
+    switch (groupBy) {
+        case 'box':
+            return { key: `box:${boxName(item)}`, order: [boxOrder(item)], label: boxName(item) };
+        case 'placement':
+            return { key: `placement:${back}`, order: [back ? 1 : 0], label: placementLabel };
+        case 'box_placement':
+            return { key: `box:${boxName(item)}:${back}`, order: [boxOrder(item), back ? 1 : 0],
+                     label: `${boxName(item)} \u00b7 ${placementLabel}` };
+        default:
+            return null;
+    }
+}
+
+function createGroupHeader(group) {
+    const header = document.createElement('div');
+    header.className = 'col-12 item-group-header';
+    header.dataset.group = group.key;
+    const title = document.createElement('h2');
+    title.textContent = group.label;
+    const count = document.createElement('span');
+    count.className = 'badge rounded-pill text-bg-secondary group-count';
+    count.textContent = group.items.length;
+    header.append(title, count);
+    return header;
+}
+
+function renderItems() {
+    const grid = document.getElementById('items-container-grid');
+    grid.replaceChildren();
+    const items = [...fetchedItems].sort(compareItems);
+
+    if (groupBy === 'none') {
+        items.forEach(item => grid.appendChild(createItem(item)));
+    } else {
+        const groups = new Map();
+        items.forEach(item => {
+            const group = groupOf(item);
+            if (!groups.has(group.key)) groups.set(group.key, { ...group, items: [] });
+            groups.get(group.key).items.push(item);
+        });
+        const ordered = [...groups.values()].sort((a, b) => {
+            for (let i = 0; i < Math.max(a.order.length, b.order.length); i++) {
+                const diff = (a.order[i] || 0) - (b.order[i] || 0);
+                if (diff) return diff;
+            }
+            return itemCollator.compare(a.label, b.label);
+        });
+        ordered.forEach(group => {
+            grid.appendChild(createGroupHeader(group));
+            group.items.forEach(item => grid.appendChild(createItem(item)));
+        });
+    }
+
+    lucide.createIcons();
+    initialiseTooltips();
+    applyItemFilters();
+    updateSortMenu();
+}
+
+// One place that decides which cards are visible: search text, box tabs and tags combined
+function applyItemFilters() {
+    const grid = document.getElementById('items-container-grid');
+    const searchText = (document.getElementById('search').value || '').trim().toLowerCase();
+    const espFilters = (typeof filterESP !== 'undefined' ? filterESP : []).map(f => String(f).toLowerCase());
+    const tagFilters = (typeof filterTags !== 'undefined' ? filterTags : []).map(f => String(f).toLowerCase());
+
+    grid.querySelectorAll(':scope > [data-id]').forEach(card => {
+        const haystack = [card.dataset.name, card.dataset.articleNumber, card.dataset.storageLocation]
+            .map(v => v || '').join(' ').toLowerCase();
+        const itemEsp = String(card.dataset.ip || '').toLowerCase();
+        const itemTags = String(card.dataset.tags || '').replace(/[\[\]'"`]/g, '').toLowerCase().split(',');
+        const visible = (!searchText || haystack.includes(searchText))
+            && (espFilters.length === 0 || espFilters.some(f => itemEsp.includes(f)))
+            && tagFilters.every(f => itemTags.some(tag => tag.includes(f)));
+        card.style.display = visible ? '' : 'none';
     });
 
-    initialiseTooltips();
+    // Group headings show the number of visible items and hide when empty
+    let header = null, count = 0;
+    const finish = () => {
+        if (!header) return;
+        header.style.display = count ? '' : 'none';
+        header.querySelector('.group-count').textContent = count;
+    };
+    Array.from(grid.children).forEach(el => {
+        if (el.classList.contains('item-group-header')) {
+            finish();
+            header = el; count = 0;
+        } else if (el.style.display !== 'none') {
+            count++;
+        }
+    });
+    finish();
 }
+
+function visibleItemCards() {
+    return Array.from(document.querySelectorAll('#items-container-grid > [data-id]')).filter(c => c.style.display !== 'none');
+}
+
+function updateSortMenu() {
+    document.querySelectorAll('#sort_method [data-sort]').forEach(link => {
+        const active = link.dataset.sort === sortState.key;
+        link.classList.toggle('active', active);
+        link.classList.toggle('sort-desc', active && sortState.dir === -1);
+        link.setAttribute('aria-current', active ? 'true' : 'false');
+    });
+    document.querySelectorAll('#sort_method [data-group]').forEach(link => {
+        const active = link.dataset.group === groupBy;
+        link.classList.toggle('active', active);
+        link.setAttribute('aria-current', active ? 'true' : 'false');
+    });
+}
+
+function setGroupBy(key) {
+    if (!GROUP_KEYS.includes(key)) return;
+    groupBy = key;
+    saveItemView();
+    renderItems();
+}
+
+document.querySelectorAll('#sort_method [data-group]').forEach(link => {
+    link.addEventListener('click', event => {
+        event.preventDefault();
+        setGroupBy(link.dataset.group);
+    });
+});
 function findIndexByIP(ip) {
     const options = Array.from(selectEspDropdown.options);
     for (let i = 0; i < options.length; i++) {
@@ -634,51 +822,20 @@ function resetModal() {
 
 }
 
+// Picking the active sort key again flips the direction
 function sortItems(sortMethod) {
-    const itemsContainer = document.getElementById('items-container-grid');
-    // Get the list of items
-    const items = Array.from(itemsContainer.children);
-    // Sort the items based on the selected sorting method
-
-    const sortedItems = items.sort((a, b) => {
-        let itemA = a.dataset[sortMethod];
-        let itemB = b.dataset[sortMethod];
-        if (sortMethod === 'quantity' || sortMethod === 'id') {
-            // Convert values to numbers for numeric comparison
-            return parseInt(itemA, 10) - parseInt(itemB, 10);
-        }
-        if (sortMethod === 'position') {
-            return itemA[0] - itemB[0];
-        }
-        else {
-            // For other fields, use string comparison
-            return itemA.localeCompare(itemB);
-        }
-    });
-
-    // Clear the current list
-    itemsContainer.innerHTML = '';
-
-    // Append the sorted items to the list
-    sortedItems.forEach(item => {
-        itemsContainer.appendChild(item);
-    });
+    if (!SORT_KEYS.includes(sortMethod)) return;
+    if (sortState.key === sortMethod) {
+        sortState.dir = -sortState.dir;
+    } else {
+        sortState = { key: sortMethod, dir: 1 };
+    }
+    saveItemView();
+    renderItems();
 }
-document.getElementById("search").addEventListener("input", function (e){
-    const itemsContainer = document.getElementById('items-container-grid');
-    const searchText = e.target.value.toLowerCase();
-    const items = Array.from(itemsContainer.children);
 
-    Array.from(items).forEach((item) => {
-        // Match on name, article number (barcode) and storage location
-        const haystack = [
-            item.dataset.name || "",
-            item.dataset.articleNumber || "",
-            item.dataset.storageLocation || "",
-        ].join(" ").toLowerCase();
-        item.style.display = haystack.indexOf(searchText) !== -1 ? "flex" : "none";
-    });
-});
+// Search matches name, article number (barcode) and storage location
+document.getElementById("search").addEventListener("input", applyItemFilters);
 
 // Barcode scanners type the code and press Enter: locate the item right away
 // when the code matches an article number exactly, or when only one item is left.
@@ -687,9 +844,9 @@ document.getElementById("search").addEventListener("keydown", function (e) {
     e.preventDefault();
     const searchText = e.target.value.trim().toLowerCase();
     if (!searchText) return;
-    const items = Array.from(document.getElementById('items-container-grid').children);
+    const items = Array.from(document.querySelectorAll('#items-container-grid > [data-id]'));
     const exact = items.filter(item => (item.dataset.articleNumber || "").toLowerCase() === searchText);
-    const visible = items.filter(item => item.style.display !== "none");
+    const visible = visibleItemCards();
     const target = exact.length === 1 ? exact[0] : (visible.length === 1 ? visible[0] : null);
     if (target) {
         fetch(`/api/items/${target.dataset.id}`, {

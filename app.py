@@ -25,6 +25,8 @@ app.timeout = 5
 app.standbyColor = "#00ff00"
 app.frontColor = db.DEFAULT_FRONT_COLOR  # locate colour for items at the front of a drawer
 app.backColor = db.DEFAULT_BACK_COLOR    # ... and for items at the back
+app.pulseEmpty = True                    # out-of-stock items pulse between their colour and pulseColor
+app.pulseColor = db.DEFAULT_PULSE_COLOR
 app.config['UPLOAD_FOLDER'] = './images'
 app.previous_positions = []
 app.request_amount = 0
@@ -150,6 +152,8 @@ def set_global_settings():
             app.standbyColor = colors[0]
             app.frontColor = colors[1]
             app.backColor = colors[2] if len(colors) >= 3 else db.DEFAULT_BACK_COLOR
+        app.pulseEmpty = bool(settings.get('pulse_empty', True))
+        app.pulseColor = db.normalize_hex(settings.get('pulse_color')) or db.DEFAULT_PULSE_COLOR
 
 
 @app.route('/api/settings', methods=['GET', 'POST'])
@@ -170,6 +174,10 @@ def settings():
         if not isinstance(colors, list) or not 2 <= len(colors) <= 3 or not all(db.normalize_hex(c) for c in colors):
             return jsonify({'error': 'colors must be [standby, front, back] as #rrggbb values'}), 400
         data['colors'] = [db.normalize_hex(c) for c in colors]
+        if data.get('pulse_color') not in (None, '') and not db.normalize_hex(data['pulse_color']):
+            return jsonify({'error': 'pulse_color must be a #rrggbb value'}), 400
+        data['pulse_color'] = db.normalize_hex(data.get('pulse_color')) or db.DEFAULT_PULSE_COLOR
+        data['pulse_empty'] = bool(data.get('pulse_empty', True))
         data.setdefault('lightMode', 'light')
         data.setdefault('language', 'en')
         db.update_settings(data)  # Update settings in the database
@@ -424,8 +432,36 @@ def submit_locate(func, *args):
 
 
 def wait_or_interrupt(seconds):
-    """Sleep for the LED timeout, but wake early when a newer job is queued."""
-    _new_job.wait(seconds)
+    """Sleep for the LED timeout, but wake early when a newer job is queued.
+    Returns True when woken by a newer job."""
+    return _new_job.wait(seconds)
+
+
+# Out-of-stock pulse: WLED cannot animate single LEDs set with "i", so the
+# server alternates them between the item colour and the pulse colour.
+PULSE_INTERVAL = 0.5        # seconds per colour
+PULSE_MAX_SECONDS = 600     # in "toggle" mode (no timeout) stop pulsing after this; LEDs stay lit
+
+
+def pulse_leds(ip, indices, color, pulse_color, duration):
+    """Alternate the LEDs between two colours for `duration` seconds.
+    Returns True when a newer LED job interrupted the pulse."""
+    def payload(c):
+        values = []
+        for i in indices:
+            values.extend([i, c[1:]])
+        return {"on": True, "seg": {"i": values}}
+
+    show_pulse = True
+    for _ in range(max(1, int(duration / PULSE_INTERVAL))):
+        if wait_or_interrupt(PULSE_INTERVAL):
+            return True
+        send_request(ip, payload(pulse_color if show_pulse else color))
+        show_pulse = not show_pulse
+    # Leave the LEDs in the item colour, not the warning colour
+    if not show_pulse:
+        send_request(ip, payload(color))
+    return False
 
 
 def locate_item(item, background=True):
@@ -607,7 +643,7 @@ def get_total_leds(ip):
         return 1000  # Default value if the request fails
 
 
-def set_leds(led_indices, color, off_color, ip, testing=False):
+def set_leds(led_indices, color, off_color, ip, testing=False, pulse_color=None):
     # Get the total number of LEDs from the WLED API
     total_leds = get_total_leds(ip)
 
@@ -638,7 +674,9 @@ def set_leds(led_indices, color, off_color, ip, testing=False):
         led_indices_new = list(map(int, led_indices))
 
     # Check if the new positions are different from the previous ones
+    lit = False
     if app.previous_positions != led_indices_new:
+        lit = True
         # Initialize payload for turning on LEDs with the desired color
         on_payload = {
             "on": True,
@@ -663,7 +701,16 @@ def set_leds(led_indices, color, off_color, ip, testing=False):
         app.timeout = 0  # Reset timeout
 
     # Handle timeout and turn off LEDs after delay if needed
-    if app.timeout > 0 and not testing:
+    if lit and pulse_color and not testing:
+        # Out of stock: pulse for the timeout (or up to PULSE_MAX_SECONDS in toggle mode)
+        pulse_leds(ip, led_indices_new, color, pulse_color,
+                   app.timeout if app.timeout > 0 else PULSE_MAX_SECONDS)
+        if app.timeout > 0:
+            for i in range(total_leds):
+                off_payload["seg"]["i"].extend([i, off_color[1:]])
+            send_request(ip, off_payload)
+            app.previous_positions = []
+    elif app.timeout > 0 and not testing:
         wait_or_interrupt(app.timeout)
         for i in range(total_leds):
             off_payload["seg"]["i"].extend([i, off_color[1:]])
@@ -686,12 +733,10 @@ def light(positions, ip, esp, quantity=1, testing=False, placement='front', colo
     set_global_settings()
     positions_list = position_optimization(sorted(json.loads(positions)), esp)
     locate_color = locate_color_for(placement, color)
-    if testing:
-        set_leds(positions_list, locate_color, app.standbyColor, ip, testing)
-    elif int(quantity) <= 0:
-        set_leds(positions_list, "#FF0000", app.standbyColor, ip, testing)
-    else:
-        set_leds(positions_list, locate_color, app.standbyColor, ip, testing)
+    # Out-of-stock items light up in their normal colour and, if enabled, pulse
+    out_of_stock = not testing and int(quantity) <= 0
+    pulse_color = app.pulseColor if out_of_stock and app.pulseEmpty else None
+    set_leds(positions_list, locate_color, app.standbyColor, ip, testing, pulse_color)
 
 
 def position_optimization(positions, esp):
@@ -918,8 +963,8 @@ def available_languages():
         except OSError:
             continue
         languages.update(f[:-5] for f in names if f.endswith('.json') and LANGUAGE_CODE_RE.match(f[:-5]))
-    # English first (the fallback), then alphabetical
-    return sorted(languages, key=lambda code: (code != 'en', code))
+    # English first (en is the fallback, then en-GB etc.), then alphabetical
+    return sorted(languages, key=lambda code: (code != 'en', not code.startswith('en'), code.lower()))
 
 
 def load_translation(lang):

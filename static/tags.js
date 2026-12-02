@@ -74,8 +74,6 @@ function removeAllTags(){
 }
 
 function sortItemsByTag(filter) {
-    const itemsContainer = document.getElementById('items-container-grid');
-    const items = Array.from(itemsContainer.children);
     if(filter === ""){
         filterTags = [];
     }else{
@@ -87,28 +85,7 @@ function sortItemsByTag(filter) {
         }
     }
     toggleSelectedTag();
-    Array.from(items).forEach((item) => {
-        const itemTags = item.dataset.tags;
-        const cleanedTags = itemTags.replace(/[\[\]'"`]/g, ''); // Remove square brackets, single quotes, double quotes, and backticks
-        const itemTagsArray = cleanedTags.split(',');
-        let shouldDisplay = true;
-        if (filterTags.length > 0) {
-            // Check if all filters are present in itemTagsArray
-            filterTags.forEach(searchText => {
-                const searchTextLower = searchText.toLowerCase();
-
-                if (!itemTagsArray.some(itemTag => itemTag.toLowerCase().includes(searchTextLower))) {
-                    shouldDisplay = false;
-                }
-            });
-        }
-        if (shouldDisplay) {
-            item.style.display = "flex";
-        } else {
-            item.style.display = "none";
-        }
-    });
-
+    applyItemFilters();
 }
 function createSortMenuItem(text, onClickHandler, count) {
     const listItem = document.createElement('li');

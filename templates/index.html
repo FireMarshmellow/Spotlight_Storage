@@ -42,11 +42,18 @@
                             <i data-lucide="arrow-down-up"></i>
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end" id="sort_method">
-                            <li><a id="sortBybox" class="dropdown-item" href="#" data-sort="ip"><i data-lucide="arrow-down-0-1" class="me-2"></i>Box</a></li>
-                            <li><a id="sortByid" class="dropdown-item" href="#" data-sort="id"><i data-lucide="arrow-down-0-1" class="me-2"></i>ID</a></li>
-                            <li><a id="sortByname" class="dropdown-item" href="#" data-sort="name"><i data-lucide="arrow-down-a-z" class="me-2"></i>Name</a></li>
-                            <li><a id="sortByquantity" class="dropdown-item" href="#" data-sort="quantity"><i data-lucide="arrow-down-0-1" class="me-2"></i>Quantity</a></li>
-                            <li><a id="sortBylocation" class="dropdown-item" href="#" data-sort="position"><i data-lucide="arrow-down-0-1" class="me-2"></i>Location</a></li>
+                            <li><h6 class="dropdown-header" data-i18n="sort_by_label">Sort by (click again to reverse)</h6></li>
+                            <li><a id="sortByid" class="dropdown-item" href="#" data-sort="id">ID</a></li>
+                            <li><a id="sortByname" class="dropdown-item" href="#" data-sort="name">Name</a></li>
+                            <li><a id="sortByquantity" class="dropdown-item" href="#" data-sort="quantity">Quantity</a></li>
+                            <li><a id="sortBylocation" class="dropdown-item" href="#" data-sort="position">Location</a></li>
+                            <li><a id="sortBybox" class="dropdown-item" href="#" data-sort="ip">Box</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><h6 class="dropdown-header" data-i18n="group_by_label">Group by</h6></li>
+                            <li><a class="dropdown-item" href="#" data-group="none" data-i18n="group_none">No grouping</a></li>
+                            <li><a class="dropdown-item" href="#" data-group="box" data-i18n="group_box">Box</a></li>
+                            <li><a class="dropdown-item" href="#" data-group="placement" data-i18n="group_placement">Front / back</a></li>
+                            <li><a class="dropdown-item" href="#" data-group="box_placement" data-i18n="group_box_placement">Box, then front / back</a></li>
                         </ul>
                     </div>
                     <div class="dropdown flex-fill" data-bs-toggle="tooltip" id="sortingBytags_text" title="Sorting by Tags">
@@ -118,18 +125,26 @@
                 <div class="color-settings mt-2">
                     <label class="color-setting" for="color-front">
                         <input type="color" id="color-front" name="front" value="#00ffff" class="form-control form-control-color">
-                        <span data-i18n="front_led_color">Front colour</span>
+                        <span data-i18n="front_led_color">Front color</span>
                     </label>
                     <label class="color-setting" for="color-back">
                         <input type="color" id="color-back" name="back" value="#ff00ff" class="form-control form-control-color">
-                        <span data-i18n="back_led_color">Back colour</span>
+                        <span data-i18n="back_led_color">Back color</span>
                     </label>
                     <label class="color-setting" for="color-standby">
                         <input type="color" id="color-standby" name="standby" value="#f0f0f0" class="form-control form-control-color">
-                        <span id="standby_led_color_label">Standby Color</span>
+                        <span id="standby_led_color_label">Standby color</span>
                     </label>
                 </div>
-                <div class="form-text" data-i18n="front_back_color_help">Items at the front of a drawer light up in the front colour, items at the back in the back colour. Out-of-stock items light up red.</div>
+                <div class="form-text" data-i18n="front_back_color_help">Items at the front of a drawer light up in the front color, items at the back in the back color.</div>
+                <div class="d-flex align-items-center flex-wrap gap-3 mt-3">
+                    <div class="form-check form-switch mb-0">
+                        <input class="form-check-input" type="checkbox" role="switch" id="pulse-empty" checked>
+                        <label class="form-check-label mb-0" for="pulse-empty" data-i18n="pulse_empty_label">Pulse when out of stock</label>
+                    </div>
+                    <input type="color" id="color-pulse" name="pulse" value="#ff0000" class="form-control form-control-color" aria-label="Pulse color">
+                </div>
+                <div class="form-text" data-i18n="pulse_empty_help">Out-of-stock items light up in their normal color and pulse in this color while lit.</div>
 
             </div>
             <hr>
@@ -216,10 +231,10 @@
             <div class="form-floating mb-3">
                 <div class="row">
                     <div class="col-4">
-                        <a href="https://github.com/FireMarshmellow/M.I.M.O.S.A" target="_blank" class="btn btn-link">GitHub</a>
+                        <a href="https://github.com/FireMarshmellow/Spotlight_Storage" target="_blank" class="btn btn-link">GitHub</a>
                     </div>
                     <div class="col-4">
-                        <a href="https://github.com/FireMarshmellow/M.I.M.O.S.A/issues" target="_blank" class="btn btn-link">Bug Report</a>
+                        <a href="https://github.com/FireMarshmellow/Spotlight_Storage/issues" target="_blank" class="btn btn-link">Bug Report</a>
                     </div>
                     <div class="col-4">
                         <a href="https://www.youtube.com/@Mellow_labs" target="_blank" class="btn btn-link">Youtube</a>
@@ -287,11 +302,11 @@
                         <div class="d-flex align-items-center flex-wrap gap-3">
                             <div class="form-check form-switch mb-0">
                                 <input class="form-check-input" type="checkbox" role="switch" id="item_custom_color">
-                                <label class="form-check-label mb-0" for="item_custom_color" data-i18n="item_custom_color_label">Own LED colour</label>
+                                <label class="form-check-label mb-0" for="item_custom_color" data-i18n="item_custom_color_label">Own LED color</label>
                             </div>
-                            <input type="color" class="form-control form-control-color" id="item_locate_color" value="#00ffff" disabled aria-label="LED colour">
+                            <input type="color" class="form-control form-control-color" id="item_locate_color" value="#00ffff" disabled aria-label="LED color">
                         </div>
-                        <div class="form-text" data-i18n="item_custom_color_help">Off: uses the front or back colour from Settings.</div>
+                        <div class="form-text" data-i18n="item_custom_color_help">Off: uses the front or back color from Settings.</div>
                     </div>
 
                     <div class="row g-2 align-items-end mb-3">

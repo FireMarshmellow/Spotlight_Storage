@@ -13,6 +13,7 @@ COMBINED_DATABASE = 'data/combined_data.db'
 DEFAULT_STANDBY_COLOR = '#ffff00'
 DEFAULT_FRONT_COLOR = '#00ffff'
 DEFAULT_BACK_COLOR = '#ff00ff'
+DEFAULT_PULSE_COLOR = '#ff0000'  # out-of-stock items pulse in this colour
 
 
 def create_combined_db():
@@ -77,6 +78,12 @@ def create_combined_db():
         conn_combined.commit()
     if 'language' not in columns:
         cursor.execute("ALTER TABLE settings ADD COLUMN language TEXT DEFAULT 'en'")
+        conn_combined.commit()
+    if 'pulse_empty' not in columns:
+        cursor.execute("ALTER TABLE settings ADD COLUMN pulse_empty INTEGER DEFAULT 1")
+        conn_combined.commit()
+    if 'pulse_color' not in columns:
+        cursor.execute(f"ALTER TABLE settings ADD COLUMN pulse_color TEXT DEFAULT '{DEFAULT_PULSE_COLOR}'")
         conn_combined.commit()
 
     # Items: article number (e.g. barcode) and existing storage location label
@@ -458,7 +465,9 @@ def read_settings():
                 'timeout': 5,
                 'lightMode': 'light',
                 'colors': [DEFAULT_STANDBY_COLOR, DEFAULT_FRONT_COLOR, DEFAULT_BACK_COLOR],
-                'language': 'en'
+                'language': 'en',
+                'pulse_empty': True,
+                'pulse_color': DEFAULT_PULSE_COLOR,
             }
         else:
             # Convert the settings row to a dictionary
@@ -472,6 +481,8 @@ def read_settings():
 
             else:
                 print("No 'colors' field found in the settings.")
+            settings_dict['pulse_empty'] = bool(settings_dict.get('pulse_empty', 1))
+            settings_dict['pulse_color'] = normalize_hex(settings_dict.get('pulse_color')) or DEFAULT_PULSE_COLOR
             return settings_dict
     except sqlite3.Error as e:
         print(f"SQLite error while reading settings: {e}")
@@ -489,9 +500,11 @@ def update_settings(settings):
         cursor = conn.cursor()
         cursor.execute('DELETE FROM settings')  # Clear existing settings
         cursor.execute('''
-            INSERT INTO settings (brightness, timeout, lightMode, colors, language)
-            VALUES (?, ?, ?, ?, ?)
-        ''', [settings['brightness'], settings['timeout'], settings['lightMode'], settings['colors'], settings['language']])
+            INSERT INTO settings (brightness, timeout, lightMode, colors, language, pulse_empty, pulse_color)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        ''', [settings['brightness'], settings['timeout'], settings['lightMode'], settings['colors'], settings['language'],
+              1 if settings.get('pulse_empty', True) else 0,
+              normalize_hex(settings.get('pulse_color')) or DEFAULT_PULSE_COLOR])
         conn.commit()
     except sqlite3.Error as e:
         print(f"SQLite error while updating settings: {e}")
@@ -529,7 +542,7 @@ ITEM_FIELDS = ('name', 'link', 'image', 'position', 'quantity', 'ip', 'tags', 'a
                'placement', 'locate_color')
 ESP_FIELDS = ('name', 'esp_ip', 'rows', 'cols', 'start_top', 'start_left', 'serpentine_direction',
               'row_layout', 'locate_colors')
-SETTINGS_FIELDS = ('brightness', 'timeout', 'lightMode', 'colors', 'language')
+SETTINGS_FIELDS = ('brightness', 'timeout', 'lightMode', 'colors', 'language', 'pulse_empty', 'pulse_color')
 
 
 def export_data(include=('settings', 'esps', 'items')):
@@ -600,11 +613,14 @@ def import_data(data, mode='merge'):
             merged = {**current, **{k: v for k, v in data['settings'].items() if k in SETTINGS_FIELDS}}
             colors = merged.get('colors') or ['#00ff00', '#00ff00']
             cur.execute('DELETE FROM settings')
-            cur.execute('INSERT INTO settings (brightness, timeout, lightMode, colors, language) VALUES (?, ?, ?, ?, ?)',
+            cur.execute('INSERT INTO settings (brightness, timeout, lightMode, colors, language, pulse_empty, '
+                        'pulse_color) VALUES (?, ?, ?, ?, ?, ?, ?)',
                         [int(merged.get('brightness', 100)), int(merged.get('timeout', 5)),
                          merged.get('lightMode', 'light'),
                          json.dumps(colors) if not isinstance(colors, str) else colors,
-                         merged.get('language', 'en')])
+                         merged.get('language', 'en'),
+                         1 if merged.get('pulse_empty', True) else 0,
+                         normalize_hex(merged.get('pulse_color')) or DEFAULT_PULSE_COLOR])
             stats['settings'] = True
 
         if 'esps' in data:

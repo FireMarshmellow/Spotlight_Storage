@@ -53,6 +53,7 @@
 }
 .canvas-container canvas {
     display: block;
+    margin: 0 auto; /* compact desktop grid sits centred */
     touch-action: manipulation; /* no double-tap zoom delay when picking LEDs */
 }
 .canvas-container.is-invalid {
@@ -131,8 +132,65 @@ span.required::after {
     font-size: 1rem;
     overflow-wrap: anywhere;
 }
-.item-card .dynamic-img {
+/* Fixed-height image area so titles and buttons line up across cards */
+.item-img-box {
+    height: 10rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    cursor: pointer;
+    background: var(--bs-tertiary-bg);
+}
+.item-img {
     max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+.item-img-placeholder {
+    color: var(--bs-secondary-color);
+    opacity: .5;
+}
+.item-img-placeholder svg {
+    width: 2.5rem;
+    height: 2.5rem;
+}
+
+/* Group headings in the item grid */
+.item-group-header {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin-top: 1rem;
+    padding-bottom: .35rem;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+.item-group-header:first-child {
+    margin-top: 0;
+}
+.item-group-header h2 {
+    font-size: 1rem;
+    font-weight: 600;
+    margin: 0;
+}
+
+/* Sort menu: arrow after the active sort key shows the direction */
+#sort_method .dropdown-item[data-sort].active::after {
+    content: " 91";
+}
+#sort_method .dropdown-item[data-sort].active.sort-desc::after {
+    content: " 93";
+}
+
+/* Flag emoji on Windows (no built-in flag glyphs): bundled Twemoji flag font */
+@font-face {
+    font-family: "Twemoji Country Flags";
+    unicode-range: U+1F1E6-1F1FF, U+1F3F4, U+E0062-E0063, U+E0065, U+E0067, U+E006C, U+E006E, U+E0073-E0074, U+E0077, U+E007F;
+    src: url("fonts/TwemojiCountryFlags.woff2") format("woff2");
+    font-display: swap;
+}
+#language-selector {
+    font-family: "Twemoji Country Flags", var(--bs-body-font-family);
 }
 
 @media (max-width: 575.98px) {
@@ -142,8 +200,8 @@ span.required::after {
     .item-card .card-body {
         padding: .5rem !important;
     }
-    .item-card .dynamic-img {
-        max-height: 8rem;
+    .item-img-box {
+        height: 8rem;
     }
     .or-text {
         padding-top: 0 !important;
@@ -253,17 +311,3 @@ label {
     background-color: #e9ecef; /* Set hover background color to match Bootstrap theme */
 }
 
-.dynamic-img {
-    height: auto;
-    width: auto;
-    max-height: 10rem;
-    max-width: 10rem;
-}
-
-
-@media (min-width: 1300px) { /* 6 columns (large devices) */
-    .col-lg-2 .dynamic-img {
-        max-height: 14rem;
-        max-width: 14rem;
-    }
-}

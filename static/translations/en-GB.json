@@ -1,0 +1,9 @@
+{
+    "standby_led_color": "Standby colour",
+    "front_led_color": "Front colour",
+    "back_led_color": "Back colour",
+    "front_back_color_help": "Items at the front of a drawer light up in the front colour, items at the back in the back colour.",
+    "item_custom_color_label": "Own LED colour",
+    "item_custom_color_help": "Off: uses the front or back colour from Settings.",
+    "pulse_empty_help": "Out-of-stock items light up in their normal colour and pulse in this colour while lit."
+}

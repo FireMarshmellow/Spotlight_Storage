@@ -24,15 +24,32 @@
                 });
         }
 
-        // "nl" -> "Nederlands", "de" -> "Deutsch"; falls back to "NL" on old browsers
+        // Country whose flag stands for a language (a region in the code wins, e.g. en-GB -> GB)
+        const LANGUAGE_FLAGS = { en: 'US', de: 'DE', fi: 'FI', fr: 'FR', nl: 'NL', pl: 'PL', sv: 'SE', da: 'DK',
+                                 nb: 'NO', es: 'ES', it: 'IT', pt: 'PT', cs: 'CZ', uk: 'UA', ja: 'JP', zh: 'CN' };
+        // Clearer than the browser's "American/British English"
+        const LANGUAGE_NAMES = { en: 'English (US)', 'en-US': 'English (US)', 'en-GB': 'English (UK)' };
+
+        function flagEmoji(code) {
+            const parts = code.split(/[-_]/);
+            const region = (parts[1] && /^[A-Za-z]{2}$/.test(parts[1]) ? parts[1] : LANGUAGE_FLAGS[parts[0].toLowerCase()] || '').toUpperCase();
+            if (!/^[A-Z]{2}$/.test(region)) return '';
+            return String.fromCodePoint(...[...region].map(c => 0x1F1E6 + c.charCodeAt(0) - 65));
+        }
+
+        // "nl" -> "🇳🇱 Nederlands", "en-GB" -> "🇬🇧 English (UK)"; falls back to the code on old browsers
         function languageDisplayName(code) {
-            try {
-                const name = new Intl.DisplayNames([code], { type: 'language' }).of(code);
-                if (name && name.toLowerCase() !== code.toLowerCase()) {
-                    return name.charAt(0).toLocaleUpperCase(code) + name.slice(1);
-                }
-            } catch (e) { /* unknown code or no Intl.DisplayNames */ }
-            return code.toUpperCase();
+            let name = LANGUAGE_NAMES[code];
+            if (!name) {
+                try {
+                    const native = new Intl.DisplayNames([code], { type: 'language' }).of(code);
+                    if (native && native.toLowerCase() !== code.toLowerCase()) {
+                        name = native.charAt(0).toLocaleUpperCase(code) + native.slice(1);
+                    }
+                } catch (e) { /* unknown code or no Intl.DisplayNames */ }
+            }
+            const flag = flagEmoji(code);
+            return `${flag ? flag + ' ' : ''}${name || code.toUpperCase()}`;
         }
 
         // Load the translation for the selected language (merged over English by the server)
@@ -41,6 +58,13 @@
                 .then(response => response.json())
                 .then(translation => {
                     window.i18n = translation; // used by t() for texts built in JavaScript
+                    // Rebuild the grid first so group headings and badges use the new language
+                    // (never let a grid problem stop the labels below from being translated)
+                    try {
+                        if (typeof renderItems === 'function' && fetchedItems.length) renderItems();
+                    } catch (e) {
+                        console.error('Re-rendering items failed:', e);
+                    }
                     document.getElementById('add_item').textContent = translation.add_item;
                     document.getElementById('search').setAttribute('placeholder', translation.search);
                     

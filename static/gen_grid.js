@@ -1,4 +1,18 @@
 let clickedCells = [];
+
+// Desktop (mouse, wide window): cells shrink so the whole box fits on screen.
+// Touch screens keep large cells that are easy to tap, scrolling sideways if needed.
+function isDesktopGrid() {
+    return window.matchMedia('(min-width: 768px) and (pointer: fine)').matches;
+}
+
+function gridCellSize(fitSize, rowsTall, touchMin) {
+    if (isDesktopGrid()) {
+        const byHeight = (window.innerHeight * 0.45) / Math.max(rowsTall, 1);
+        return Math.max(32, Math.min(fitSize, 64, byHeight));
+    }
+    return Math.max(fitSize, touchMin);
+}
 let selectedCells = []
 let isEventListened = false;
 let canvas;
@@ -65,15 +79,10 @@ function drawGrid(mode, rows, columns, startX, startY, serpentineDirection) {
     canvas = document.getElementById(mode + '-responsive-canvas');
     let ctx = canvas.getContext('2d');
     let lineWidth = 2;
-    let boxSize = (canvas.width - lineWidth) / columns;
-
-    //Overflow detection if canvas is too small for amount of columns
-    if (boxSize <= 60) {
-        boxSize = 60;
-        canvas.width = (boxSize * columns) + lineWidth;
-        canvasContainer.style.overflowX = 'scroll';
-
-    }
+    // Cell size: big touch targets on phones, compact on desktop so the box fits on screen
+    let boxSize = gridCellSize((canvas.width - lineWidth) / columns, rows, 60);
+    canvas.width = (boxSize * columns) + lineWidth;
+    canvasContainer.style.overflowX = canvas.width > containerWidth + 1 ? 'auto' : '';
     canvas.height = (boxSize * rows) + lineWidth;
    
     let lineColour = "#0d6efd";
@@ -305,9 +314,6 @@ function handleCellClick(event, mode) {
     }
     let lineWidth = 2;
     let boxSize = (canvas.width - lineWidth) / columns;
-    if (boxSize <= 60) {
-        boxSize = 60;
-    }
 
     // Click position in canvas pixels (the canvas may be scaled or scrolled sideways)
     let rect = canvas.getBoundingClientRect();
@@ -375,9 +381,6 @@ function redrawGrid(rows, columns, mode, startX, startY, serpentineDirection) {
     let ctx = canvas.getContext('2d');
     let lineWidth = 2;
     let boxSize = (canvas.width - lineWidth) / columns;
-    if(boxSize <= 60) {
-        boxSize = 60;
-    }
     ctx.lineWidth = lineWidth;
     let halfLineWidth = lineWidth / 2;
     let circleRadius = Math.min(boxSize, boxSize) / 15;
@@ -580,14 +583,13 @@ function drawLayoutGrid(mode, layout, startX, startY, serpentineDirection) {
 
     const style = window.getComputedStyle(container);
     const width = Math.max(container.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), 120);
-    // Size so that the smallest cell is at least 40px
-    let unit = (width - lineWidth) / (horizontal ? maxCount : lanes);
-    unit = Math.max(unit, 40);
+    // Cells: at least 40px on phones, compact on desktop so the box fits on screen
+    let unit = gridCellSize((width - lineWidth) / (horizontal ? maxCount : lanes), horizontal ? lanes : maxCount, 40);
     const totalW = unit * (horizontal ? maxCount : lanes);
     const totalH = unit * (horizontal ? lanes : maxCount);
     cvs.width = totalW + lineWidth;
     cvs.height = totalH + lineWidth;
-    container.style.overflowX = cvs.width > container.clientWidth ? 'scroll' : '';
+    container.style.overflowX = cvs.width > container.clientWidth + 1 ? 'auto' : '';
 
     const numbered = computeLayoutNumbers(layout, startX, startY, serpentineDirection);
     const half = lineWidth / 2;

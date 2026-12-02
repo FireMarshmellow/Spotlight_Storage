@@ -12,6 +12,10 @@ function populateEspTable() {
             const tableBody = document.createElement("tbody");
             ESPs = data;
             populateESPMenu(data);
+            if (typeof renderItems === 'function' && fetchedItems.length
+                && (sortState.key === 'ip' || sortState.key === 'position' || groupBy.startsWith('box'))) {
+                renderItems();
+            }
             data.forEach((esp) => {
                 const row = document.createElement("tr");
 
@@ -318,18 +322,11 @@ let filterESP = [];
 
 // Sort items based on the selected ESP filters
 function sortItemsByESP(filter, filter2 = "") {
-
-    const itemsContainer = document.getElementById('items-container-grid');
-    const items = Array.from(itemsContainer.children);
     filterESP = [];
     if (filter !== "") filterESP.push(filter);
     if (filter2 !== "") filterESP.push(filter2);
     toggleSelectedESP();
-    items.forEach(item => {
-        const itemESP = item.dataset.ip.toLowerCase();
-        const shouldDisplay = filterESP.length === 0 || filterESP.some(searchText => itemESP.includes(searchText.toLowerCase()));
-        item.style.display = shouldDisplay ? "flex" : "none";
-    });
+    applyItemFilters();
 }
 
 

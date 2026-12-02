@@ -42,7 +42,9 @@ function addSettings(event) {
     if (language === undefined){
         language = "en"
     }
-    const settings = {brightness, timeout, lightMode, colors, language};
+    const pulse_empty = document.getElementById("pulse-empty").checked;
+    const pulse_color = document.getElementById("color-pulse").value;
+    const settings = {brightness, timeout, lightMode, colors, language, pulse_empty, pulse_color};
     // Save the settings in the database using fetch
     fetch("/api/settings", {
         method: "POST",
@@ -72,6 +74,9 @@ function loadSettings() {
             if (colors[0]) document.getElementById("color-standby").value = colors[0];
             if (colors[1]) document.getElementById("color-front").value = colors[1];
             if (colors[2]) document.getElementById("color-back").value = colors[2];
+            document.getElementById("pulse-empty").checked = settings.pulse_empty !== false;
+            if (settings.pulse_color) document.getElementById("color-pulse").value = settings.pulse_color;
+            syncPulseColor();
             refreshPlacementDots();
             syncItemColorPicker();
             lightMode = settings.lightMode;
@@ -115,6 +120,16 @@ scrollToTop.forEach(function (scrollToTop) {
         });
     });
 });
+
+// Out-of-stock pulse: the colour only matters while pulsing is on
+function syncPulseColor() {
+    document.getElementById("color-pulse").disabled = !document.getElementById("pulse-empty").checked;
+}
+document.getElementById("pulse-empty").addEventListener('change', () => {
+    syncPulseColor();
+    addSettings();
+});
+document.getElementById("color-pulse").addEventListener('change', () => addSettings());
 
 // Colour pickers: save, and update the card badges / item modal preview
 ['color-standby', 'color-front', 'color-back'].forEach(id => {
@@ -200,13 +215,13 @@ document.getElementById("inventur").addEventListener("click", function () {
     minus_btn.onclick = function() {
         const currentItem = itemsData[currentnventurItemIndex];
         handleQuantityChange(currentItem, -1);
-        amount.textContent = currentItem.quantity - 1;
+        amount.textContent = currentItem.quantity;
     };
 
     plus_btn.onclick = function() {
         const currentItem = itemsData[currentnventurItemIndex];
         handleQuantityChange(currentItem, + 1);
-        amount.textContent = currentItem.quantity + 1 ;
+        amount.textContent = currentItem.quantity;
     };
 
 

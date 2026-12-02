@@ -4,14 +4,28 @@ import json
 import app as app_module
 from conftest import make_esp
 
-BUNDLED = {'de', 'en', 'fi', 'fr', 'nl', 'pl'}
+BUNDLED = {'de', 'en', 'en-GB', 'fi', 'fr', 'nl', 'pl'}
 
 
 def test_lists_all_bundled_languages_english_first(client, monkeypatch):
     monkeypatch.delenv('TRANSLATIONS_DIR', raising=False)
     languages = client.get('/api/translations').get_json()
     assert set(languages) >= BUNDLED
-    assert languages[0] == 'en'
+    assert languages[:2] == ['en', 'en-GB']  # English variants first, en (the fallback) on top
+
+
+def test_british_english_only_overrides_spelling(client):
+    us = client.get('/api/translations/en').get_json()
+    gb = client.get('/api/translations/en-GB').get_json()
+    assert us['front_led_color'] == 'Front color' and gb['front_led_color'] == 'Front colour'
+    assert us['standby_led_color'] == 'Standby color' and gb['standby_led_color'] == 'Standby colour'
+    assert gb['add_item'] == us['add_item']  # everything else falls back to en
+    assert set(gb) == set(us)
+
+
+def test_no_label_ends_with_a_colon_for_standby(client):
+    for lang in BUNDLED:
+        assert not client.get(f'/api/translations/{lang}').get_json()['standby_led_color'].rstrip().endswith(':')
 
 
 def test_translation_is_merged_over_english(client):
