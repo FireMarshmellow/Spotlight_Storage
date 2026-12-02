@@ -6,15 +6,15 @@
                     const languageSelector = document.getElementById('language-selector');
                     languageSelector.innerHTML = ''; // Clear existing options
 
-                    // Add languages as options
+                    // A saved language that no longer exists falls back to English
+                    if (!languages.includes(language)) language = languages.includes('en') ? 'en' : languages[0];
+
+                    // Add languages as options, named in their own language
                     languages.forEach(lang => {
                         const option = document.createElement('option');
                         option.value = lang;
-                        option.textContent = lang.charAt(0).toUpperCase() + lang.slice(1); // Capitalize first letter
-                        // Check if this option matches the 'language' variable
-                        if (lang === language) {
-                             option.selected = true;
-                        }
+                        option.textContent = languageDisplayName(lang);
+                        option.selected = lang === language;
                         languageSelector.appendChild(option);
                     });
                     loadTranslation(language);
@@ -24,9 +24,20 @@
                 });
         }
 
-        // Load the translation file for the selected language
+        // "nl" -> "Nederlands", "de" -> "Deutsch"; falls back to "NL" on old browsers
+        function languageDisplayName(code) {
+            try {
+                const name = new Intl.DisplayNames([code], { type: 'language' }).of(code);
+                if (name && name.toLowerCase() !== code.toLowerCase()) {
+                    return name.charAt(0).toLocaleUpperCase(code) + name.slice(1);
+                }
+            } catch (e) { /* unknown code or no Intl.DisplayNames */ }
+            return code.toUpperCase();
+        }
+
+        // Load the translation for the selected language (merged over English by the server)
         function loadTranslation(lang) {
-            fetch(`/static/translations/${lang}.json`)
+            fetch(`/api/translations/${encodeURIComponent(lang)}`)
                 .then(response => response.json())
                 .then(translation => {
                     document.getElementById('add_item').textContent = translation.add_item;

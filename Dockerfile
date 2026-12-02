@@ -26,6 +26,9 @@ COPY . .
 
 RUN sh ./setup.sh && \
     rm -f /app/setup.sh && \
+    # Built-in languages kept outside static/ so a volume mounted over
+    # static/translations (older compose files) cannot hide them
+    cp -r /app/static/translations /app/translations-builtin && \
     mkdir -p /app/data /app/images /app/logs && \
     chown -R app:app /app && \
     echo "$(date "+%d.%m.%Y %T") Spotlight Storage Docker ${MIMOSA_DOCKER_VERSION} Built from Spotlight Storage ${MIMOSA_VERSION}" >> /build_date.info

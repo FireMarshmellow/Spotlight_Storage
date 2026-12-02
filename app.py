@@ -1,6 +1,7 @@
 # Importing necessary modules and packages
 import json
 import queue
+import re
 import uuid
 from flask import Flask, render_template, jsonify, request, send_from_directory, url_for, Response
 
@@ -745,7 +746,7 @@ def turn_led_on():
         total_leds = get_total_leds(ip)
         on_data = {
             "on": True,
-            "bri": app.brightness,
+            "bri": round(255 * app.brightness),  # WLED expects 0-255; app.brightness is 0-1
             "transition": 5,
             "mainseg": 0,
             "seg": [
@@ -865,18 +866,71 @@ def turn_led_party():
     return jsonify()
 
 
+# Translations come from several folders; later ones add languages or override
+# single strings of earlier ones:
+#   1. /app/translations-builtin: copy made at image build time, so a volume
+#      mounted over static/translations can never hide the bundled languages
+#   2. static/translations next to app.py
+#   3. TRANSLATIONS_DIR (optional): your own languages / changed strings
+LANGUAGE_CODE_RE = re.compile(r'^[a-z]{2,3}([-_][A-Za-z0-9]{2,8})?$')
+
+
+def translation_dirs():
+    dirs = [os.path.join(os.path.dirname(os.path.abspath(__file__)), 'translations-builtin'),
+            os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', 'translations')]
+    custom = os.getenv('TRANSLATIONS_DIR')
+    if custom:
+        dirs.append(custom)
+    seen, result = set(), []
+    for d in dirs:
+        real = os.path.realpath(d)
+        if real not in seen and os.path.isdir(real):
+            seen.add(real)
+            result.append(real)
+    return result
+
+
+def available_languages():
+    languages = set()
+    for d in translation_dirs():
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        languages.update(f[:-5] for f in names if f.endswith('.json') and LANGUAGE_CODE_RE.match(f[:-5]))
+    # English first (the fallback), then alphabetical
+    return sorted(languages, key=lambda code: (code != 'en', code))
+
+
+def load_translation(lang):
+    """Merge a language over English, so a missing key shows English instead of nothing."""
+    merged = {}
+    for code in (['en', lang] if lang != 'en' else ['en']):
+        for d in translation_dirs():
+            path = os.path.join(d, f'{code}.json')
+            try:
+                with open(path, encoding='utf-8') as fh:
+                    data = json.load(fh)
+            except FileNotFoundError:
+                continue
+            except (OSError, ValueError) as e:
+                print(f"Skipping unreadable translation file {path}: {e}")
+                continue
+            if isinstance(data, dict):
+                merged.update({k: v for k, v in data.items() if isinstance(v, str)})
+    return merged
+
+
 @app.route('/api/translations', methods=['GET'])
 def get_languages():
-    # Define the directory containing the translation files, relative to the location of app.py
-    translations_dir = os.getenv('TRANSLATIONS_DIR', os.path.join(os.path.dirname(__file__), 'static', 'translations'))
+    return jsonify(available_languages()), 200
 
-    try:
-        # List all .json files in the translations directory
-        languages = [f.split('.')[0] for f in os.listdir(translations_dir) if f.endswith('.json')]
-        return jsonify(languages), 200
-    except Exception as e:
-        print(f"Error fetching languages: {e}")
-        return jsonify({"error": "An error occurred fetching available languages"}), 500
+
+@app.route('/api/translations/<lang>', methods=['GET'])
+def get_translation(lang):
+    if not LANGUAGE_CODE_RE.match(lang) or lang not in available_languages():
+        return jsonify({'error': f'Unknown language {lang!r}'}), 404
+    return jsonify(load_translation(lang)), 200
 
 
 
