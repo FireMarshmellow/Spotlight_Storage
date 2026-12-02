@@ -1,0 +1,78 @@
+# Test setup: Spotlight Storage (built from this repo) + simulated WLED nodes.
+#
+#   cd wled-simulator
+#   docker compose up --build                            # one shelf
+#   docker compose --profile second-shelf up --build     # two shelves
+#
+# Spotlight Storage: http://localhost:${SPOTLIGHT_PORT} (default 5000)
+# Simulator page:    http://localhost:${WLED_SIM_PORT}  (default 8080)
+# In Spotlight Storage, add a WLED node with IP ${WLED_SIM_IP} (default 172.31.0.10).
+#
+# Network and ports clash with something else? Copy .env.example to .env and
+# change the values there; this file does not need editing.
+# Ports are only reachable from this computer; set PUBLISH_ADDRESS=0.0.0.0 in
+# .env to test from a phone on your network.
+services:
+  spotlight-storage:
+    build: ..
+    ports:
+      - "${PUBLISH_ADDRESS:-127.0.0.1}:${SPOTLIGHT_PORT:-5000}:5000"
+    volumes:
+      # Separate from your real ../data so testing never touches it
+      - spotlight-test-data:/app/data
+      - spotlight-test-images:/app/images
+    networks:
+      wled-test:
+        ipv4_address: ${SPOTLIGHT_IP:-172.31.0.2}
+
+  wled-sim:
+    build: .
+    environment:
+      # Starting layout; change it live on the simulator page.
+      # Once changed there it is saved in the volume and overrides these.
+      - WLED_NAME=Shelf A
+      - ROWS=9
+      - COLS=5
+      - START_Y=top            # top | bottom
+      - START_X=left           # left | right
+      - SERPENTINE=horizontal  # horizontal | vertical
+      - ROW_LAYOUT=            # e.g. 6,6,6,3,3 for uneven drawers
+      - LED_COUNT=0            # 0 = one LED per drawer
+    ports:
+      - "${PUBLISH_ADDRESS:-127.0.0.1}:${WLED_SIM_PORT:-8080}:80"
+    volumes:
+      - wled-sim-data:/data
+    networks:
+      wled-test:
+        ipv4_address: ${WLED_SIM_IP:-172.31.0.10}
+
+  # Second shelf, started with --profile second-shelf.
+  # Add it in Spotlight Storage with IP ${WLED_SIM2_IP} (default 172.31.0.11).
+  wled-sim-2:
+    build: .
+    profiles: ["second-shelf"]
+    environment:
+      - WLED_NAME=Shelf B
+      - ROWS=7
+      - COLS=6
+      - ROW_LAYOUT=6,6,6,6,6,3,3
+    ports:
+      - "${PUBLISH_ADDRESS:-127.0.0.1}:${WLED_SIM2_PORT:-8081}:80"
+    volumes:
+      - wled-sim-2-data:/data
+    networks:
+      wled-test:
+        ipv4_address: ${WLED_SIM2_IP:-172.31.0.11}
+
+networks:
+  wled-test:
+    ipam:
+      config:
+        # All IPs above must be inside this subnet
+        - subnet: ${WLED_TEST_SUBNET:-172.31.0.0/24}
+
+volumes:
+  spotlight-test-data:
+  spotlight-test-images:
+  wled-sim-data:
+  wled-sim-2-data:

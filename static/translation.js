@@ -6,15 +6,15 @@
                     const languageSelector = document.getElementById('language-selector');
                     languageSelector.innerHTML = ''; // Clear existing options
 
-                    // Add languages as options
+                    // A saved language that no longer exists falls back to English
+                    if (!languages.includes(language)) language = languages.includes('en') ? 'en' : languages[0];
+
+                    // Add languages as options, named in their own language
                     languages.forEach(lang => {
                         const option = document.createElement('option');
                         option.value = lang;
-                        option.textContent = lang.charAt(0).toUpperCase() + lang.slice(1); // Capitalize first letter
-                        // Check if this option matches the 'language' variable
-                        if (lang === language) {
-                             option.selected = true;
-                        }
+                        option.textContent = languageDisplayName(lang);
+                        option.selected = lang === language;
                         languageSelector.appendChild(option);
                     });
                     loadTranslation(language);
@@ -24,11 +24,47 @@
                 });
         }
 
-        // Load the translation file for the selected language
+        // Country whose flag stands for a language (a region in the code wins, e.g. en-GB -> GB)
+        const LANGUAGE_FLAGS = { en: 'US', de: 'DE', fi: 'FI', fr: 'FR', nl: 'NL', pl: 'PL', sv: 'SE', da: 'DK',
+                                 nb: 'NO', es: 'ES', it: 'IT', pt: 'PT', cs: 'CZ', uk: 'UA', ja: 'JP', zh: 'CN' };
+        // Clearer than the browser's "American/British English"
+        const LANGUAGE_NAMES = { en: 'English (US)', 'en-US': 'English (US)', 'en-GB': 'English (UK)' };
+
+        function flagEmoji(code) {
+            const parts = code.split(/[-_]/);
+            const region = (parts[1] && /^[A-Za-z]{2}$/.test(parts[1]) ? parts[1] : LANGUAGE_FLAGS[parts[0].toLowerCase()] || '').toUpperCase();
+            if (!/^[A-Z]{2}$/.test(region)) return '';
+            return String.fromCodePoint(...[...region].map(c => 0x1F1E6 + c.charCodeAt(0) - 65));
+        }
+
+        // "nl" -> "🇳🇱 Nederlands", "en-GB" -> "🇬🇧 English (UK)"; falls back to the code on old browsers
+        function languageDisplayName(code) {
+            let name = LANGUAGE_NAMES[code];
+            if (!name) {
+                try {
+                    const native = new Intl.DisplayNames([code], { type: 'language' }).of(code);
+                    if (native && native.toLowerCase() !== code.toLowerCase()) {
+                        name = native.charAt(0).toLocaleUpperCase(code) + native.slice(1);
+                    }
+                } catch (e) { /* unknown code or no Intl.DisplayNames */ }
+            }
+            const flag = flagEmoji(code);
+            return `${flag ? flag + ' ' : ''}${name || code.toUpperCase()}`;
+        }
+
+        // Load the translation for the selected language (merged over English by the server)
         function loadTranslation(lang) {
-            fetch(`/static/translations/${lang}.json`)
+            fetch(`/api/translations/${encodeURIComponent(lang)}`)
                 .then(response => response.json())
                 .then(translation => {
+                    window.i18n = translation; // used by t() for texts built in JavaScript
+                    // Rebuild the grid first so group headings and badges use the new language
+                    // (never let a grid problem stop the labels below from being translated)
+                    try {
+                        if (typeof renderItems === 'function' && fetchedItems.length) renderItems();
+                    } catch (e) {
+                        console.error('Re-rendering items failed:', e);
+                    }
                     document.getElementById('add_item').textContent = translation.add_item;
                     document.getElementById('search').setAttribute('placeholder', translation.search);
                     
@@ -40,34 +76,10 @@
                     document.getElementById('edit-btn-inventur').setAttribute('title', translation.edit_btn_label);
                     document.getElementById('continue-btn-inventur').setAttribute('title', translation.continue_btn_label);
 
-                    const itemsContainer = document.getElementById('items-container-grid');
-                    const items = Array.from(itemsContainer.children);
+                    // Item cards take their texts from t() and were rebuilt above
 
-                    items.forEach(item => {
-                        const itemId = item.dataset.id;  // Get the item ID from the dataset
-
-                        // Check if each dropdown item exists before setting text content
-                        const copyItem = document.getElementById(`copy_item_${itemId}`);
-                        const deleteItem = document.getElementById(`delete_item_${itemId}`);
-                        const cropImage = document.getElementById(`crop_image_${itemId}`);
-                        copyItem.textContent = translation.copy_item;
-                        deleteItem.textContent = translation.delete_item;
-                        cropImage.textContent = translation.crop_image;
-
-                        // Set tooltip titles
-                        document.getElementById(`plus-btn-${itemId}`)?.setAttribute('title', translation.plus_btn_label);
-                        document.getElementById(`minus-btn-${itemId}`)?.setAttribute('title', translation.minus_btn_label);
-                        document.getElementById(`locate-btn-${itemId}`)?.setAttribute('title', translation.locate_btn_label);
-                        document.getElementById(`edit-btn-${itemId}`)?.setAttribute('title', translation.edit_btn_label);
-                        document.getElementById(`link-btn-${itemId}`)?.setAttribute('title', translation.link_btn_label);
-                    });
-
-
-                    // Bootstrap-Tooltips neu initialisieren
-                    var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
-                    tooltipTriggerList.forEach(function (tooltipTriggerEl) {
-                        new bootstrap.Tooltip(tooltipTriggerEl);
-                    });
+                    // Re-initialise tooltips with the translated titles (mouse devices only)
+                    initialiseTooltips();
 
                 //Settings Page
                     document.getElementById('offcanvasSettingsLabel').textContent = translation.offcanvasSettingsLabel;
@@ -77,7 +89,6 @@
                     document.getElementById('brightness-title').textContent = translation.settings_brightness;
                     document.getElementById('timeout-title').textContent = translation.settings_timeout;
                     
-                    document.getElementById('locate_led_color_label').textContent = translation.locate_led_color;
                     document.getElementById('standby_led_color_label').textContent = translation.standby_led_color;
                     
                     document.getElementById('esp_devices_text').textContent = translation.esp_devices_text;
@@ -96,13 +107,13 @@
                     document.getElementById('edit_inventur_btn_label').textContent = translation.edit_btn_label;
                     document.getElementById('continue_inventur_btn_label').textContent = translation.continue_btn_label;
                     document.getElementById('cancel_inventur_btn_label').textContent = translation.cancel_btn_label;
-                    document.getElementById('save_inventur_btn_label').textContent = translation.save_btn_label;
+                    document.getElementById('save_inventur_btn_label').textContent = translation.done_btn_label || 'Done';
                     //Language Selector
                     document.getElementById('language_selector_label').textContent = translation.language_label;
                     
                     //Add Item Box
-                    document.getElementById('item_name_label').textContent = translation.add_item;
-                    document.getElementById('item-modal-label').textContent = translation.add_item;
+                    document.getElementById('item_name_label').textContent = translation.item_name_label || 'Item name';
+                    updateItemModalMode();
                     document.getElementById('item_url_label').textContent = translation.item_url_label; 
                     document.getElementById('item_quantity_label').textContent = translation.item_quantity_label;  
                     document.getElementById('item_imageUrl_label').textContent = translation.item_imageUrl_label;  
@@ -131,19 +142,38 @@
                     document.getElementById('esp_rows_text').textContent = translation.esp_rows_text;
                     document.getElementById('esp_columns_text').textContent = translation.esp_columns_text;
                     document.getElementById('cancel_esp_btn_label').textContent = translation.cancel_btn_label;
-                    document.getElementById('add_esp_button').textContent = translation.add_btn_label;
+                    document.getElementById('add_esp_btn_label').textContent = translation.add_btn_label;
                     
                     
                     document.getElementById('cropAndSaveBtn').textContent = translation.cropAndSaveBtn;
                     document.getElementById('cropCancel').textContent = translation.cancel_btn_label;
                     document.getElementById('cropImageModalLabel').textContent = translation.cropImageModalLabel;
-                    document.getElementById('espDeleteModalLabel').textContent = translation.espDeleteModalLabel;
                     document.getElementById('sortBybox').textContent = translation.sortBybox;
                     document.getElementById('sortByid').textContent = translation.sortByid;
                     document.getElementById('sortByname').textContent = translation.sortByname;
                     document.getElementById('sortByquantity').textContent = translation.sortByquantity;
                     document.getElementById('sortBylocation').textContent = translation.sortBylocation;
-                    
+
+                    // Generic hook for newer labels: <el data-i18n="key">. Keeps the
+                    // English default from the HTML when a language lacks the key.
+                    document.querySelectorAll('[data-i18n]').forEach(el => {
+                        const value = translation[el.dataset.i18n];
+                        if (value) el.textContent = value;
+                    });
+                    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+                        const value = translation[el.dataset.i18nPlaceholder];
+                        if (value) el.setAttribute('placeholder', value);
+                    });
+                    document.getElementById('search').setAttribute('aria-label', translation.search);
+
+                    // Texts built in JavaScript
+                    if (typeof refreshTagMenu === 'function') refreshTagMenu();
+                    if (typeof populateESPMenu === 'function' && ESPs.length) {
+                        populateESPMenu(ESPs);
+                        toggleSelectedESP();
+                    }
+                    if (typeof updateTimeoutLabel === 'function') updateTimeoutLabel();
+
 
 
 

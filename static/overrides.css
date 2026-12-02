@@ -12,44 +12,391 @@
     padding: 0.5rem;
 }
 
+/* ---------------------------------------------------------------------------
+   Layout: fixed navbar, page content, responsive pieces
+   --------------------------------------------------------------------------- */
+.page-content {
+    padding-top: .75rem;
+    padding-bottom: 5rem; /* room for toasts above the last cards */
+}
 
+/* Navbar: sticky (no padding guess for its height), search always visible.
+   Phones: brand / add / settings on the first row, search + sort + filter below. */
+.app-navbar .navbar-brand {
+    min-width: 0;
+}
+.nav-search {
+    min-width: 8rem;
+}
+@media (min-width: 768px) {
+    .nav-tools {
+        width: auto !important;
+    }
+    .nav-search {
+        min-width: 12rem;
+        max-width: 28rem;
+    }
+}
+@media (max-width: 359.98px) {
+    .app-navbar .brand-text {
+        display: none;
+    }
+}
+/* Filter button shows when tag filters are active */
+#tag-filter-button.filter-active {
+    border-color: var(--bs-info);
+    color: var(--bs-info);
+}
+.tag-filter-menu {
+    max-height: 60vh;
+    overflow-y: auto;
+}
 
-/* Responsive adjustments */
-@media (max-width: 1400px) {
-    .icon-n4px{
-        width: 0.75rem;
-        height: 0.75rem;
+/* Empty states */
+.empty-state {
+    max-width: 26rem;
+    margin: 3rem auto;
+    text-align: center;
+    padding: 0 1rem;
+}
+.empty-state:not(.d-none) {
+    display: block;
+}
+.empty-state-icon {
+    width: 3rem;
+    height: 3rem;
+    color: var(--bs-secondary-color);
+    margin-bottom: .75rem;
+}
+
+/* Toasts: readable on phones, above modals' backdrops is not needed */
+#toast-area {
+    z-index: 1090;
+    width: min(100%, 24rem);
+}
+#toast-area .toast {
+    width: 100%;
+}
+.toast-color-dot {
+    display: inline-block;
+    width: .9rem;
+    height: .9rem;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, .85);
+    flex-shrink: 0;
+}
+.toast-body svg {
+    width: 1.1rem;
+    height: 1.1rem;
+    flex-shrink: 0;
+}
+
+/* Confirmation dialog can open on top of another modal */
+#confirm-modal {
+    z-index: 1065;
+}
+.nav-search input {
+    padding-right: 2.25rem;
+    text-overflow: ellipsis;
+}
+.nav-search-icon {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    opacity: .6;
+}
+
+/* Box tabs scroll sideways instead of wrapping into several lines */
+.esp-tabs {
+    scrollbar-width: thin;
+}
+.esp-tabs .nav-link {
+    white-space: nowrap;
+}
+
+/* LED grid in the item / WLED modals: scroll sideways for wide boxes */
+.canvas-container {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+.canvas-container canvas {
+    display: block;
+    margin: 0 auto; /* compact desktop grid sits centred */
+    touch-action: manipulation; /* no double-tap zoom delay when picking LEDs */
+}
+.canvas-container.is-invalid {
+    outline: 2px solid var(--bs-form-invalid-border-color);
+    outline-offset: 2px;
+    border-radius: var(--bs-border-radius-sm);
+}
+.canvas-container.is-invalid ~ .invalid-feedback {
+    display: block;
+}
+
+/* Required fields: red asterisk after the label text (survives translations) */
+label.required::after,
+span.required::after {
+    content: " *";
+    color: var(--bs-danger);
+}
+/* Bootstrap's floating labels use ::after for a background patch once the
+   field is focused/filled; inputs don't need that patch, so keep the asterisk */
+.form-floating > .form-control ~ label.required::after,
+.form-floating > .form-control:focus ~ label.required::after,
+.form-floating > .form-control:not(:placeholder-shown) ~ label.required::after,
+.form-floating > .form-select ~ label.required::after {
+    content: " *";
+    position: static;
+    inset: auto;
+    height: auto;
+    z-index: auto;
+    background: none;
+    color: var(--bs-danger);
+}
+
+/* Colour pickers in the settings panel */
+.color-settings {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem 1.25rem;
+}
+.color-setting {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    margin: 0;
+    cursor: pointer;
+}
+
+/* Front/back badge on item cards */
+.placement-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    font-size: .75rem;
+    padding: .1rem .5rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 99px;
+    color: var(--bs-secondary-color);
+    white-space: nowrap;
+}
+.placement-dot {
+    width: .7rem;
+    height: .7rem;
+    border-radius: 50%;
+    border: 1px solid rgba(0, 0, 0, .25);
+    flex-shrink: 0;
+}
+
+.inventur-img {
+    max-height: 15rem;
+    max-width: 100%;
+    width: auto;
+    object-fit: contain;
+}
+
+/* Item cards: images never overflow a narrow (phone) card */
+.item-card .card-title {
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+}
+/* Fixed-height image area so titles and buttons line up across cards */
+.item-img-box {
+    height: 10rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    cursor: pointer;
+    background: var(--bs-tertiary-bg);
+}
+.item-img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+.item-img-placeholder {
+    color: var(--bs-secondary-color);
+    opacity: .5;
+}
+.item-img-placeholder svg {
+    width: 2.5rem;
+    height: 2.5rem;
+}
+
+/* Card column: stretch the card to the row height (inline display:none still hides it) */
+.item-col {
+    display: flex;
+}
+
+/* Card that was just located glows in its LED colour */
+.item-card.is-locating {
+    animation: locate-glow 2.4s ease-out;
+}
+@keyframes locate-glow {
+    0%, 60% {
+        box-shadow: 0 0 0 3px var(--locate-color, var(--bs-info));
+        border-color: var(--locate-color, var(--bs-info));
+    }
+    100% {
+        box-shadow: 0 0 0 0 transparent;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .item-card.is-locating {
+        animation-duration: .01s;
+        box-shadow: 0 0 0 3px var(--locate-color, var(--bs-info));
     }
 }
 
-@media (max-width: 992px) {
+/* Out of stock: badge on the image, red quantity */
+.item-img-box {
+    position: relative;
+}
+.out-of-stock-badge {
+    position: absolute;
+    top: .4rem;
+    left: .4rem;
+    display: none;
+}
+.item-card.is-out-of-stock .out-of-stock-badge {
+    display: inline-block;
+}
+.item-qty {
+    font-weight: 600;
+    font-size: 1.05rem;
+    min-width: 2ch;
+    text-align: center;
+}
+.item-card.is-out-of-stock .item-qty {
+    color: var(--bs-danger-text-emphasis);
+}
+.item-card.is-out-of-stock .item-img {
+    opacity: .55;
+}
 
-    .icon-n4px{
-        width: 0.5rem;
-        height: 0.5rem;
+/* Small chips under the title: front/back and box */
+.hide-box-chips .item-box-chip {
+    display: none !important;
+}
+
+.item-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    max-width: 100%;
+    font-size: .75rem;
+    padding: .1rem .5rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 99px;
+    color: var(--bs-secondary-color);
+    white-space: nowrap;
+}
+.item-chip > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.item-chip svg {
+    width: .8rem;
+    height: .8rem;
+    flex-shrink: 0;
+}
+.title-link-icon {
+    width: .8rem;
+    height: .8rem;
+    margin-left: .3rem;
+    vertical-align: baseline;
+    opacity: .6;
+}
+.item-card .dropdown-item svg {
+    width: 1rem;
+    height: 1rem;
+    margin-top: -3px;
+}
+
+/* Stocktaking */
+.inventur-noimg {
+    display: flex;
+    justify-content: center;
+}
+.inventur-noimg svg {
+    width: 3rem;
+    height: 3rem;
+}
+.inventur-amount {
+    min-width: 3ch;
+}
+
+/* WLED node table actions: proper tap targets */
+.node-action-btn {
+    padding: .25rem .4rem;
+}
+
+/* Group headings in the item grid */
+.item-group-header {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin-top: 1rem;
+    padding-bottom: .35rem;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+.item-group-header:first-child {
+    margin-top: 0;
+}
+.item-group-header h2 {
+    font-size: 1rem;
+    font-weight: 600;
+    margin: 0;
+}
+
+/* Sort menu: arrow after the active sort key shows the direction */
+#sort_method .dropdown-item[data-sort].active::after {
+    content: " \2191";
+}
+#sort_method .dropdown-item[data-sort].active.sort-desc::after {
+    content: " \2193";
+}
+
+/* Flag emoji on Windows (no built-in flag glyphs): bundled Twemoji flag font */
+@font-face {
+    font-family: "Twemoji Country Flags";
+    unicode-range: U+1F1E6-1F1FF, U+1F3F4, U+E0062-E0063, U+E0065, U+E0067, U+E006C, U+E006E, U+E0073-E0074, U+E0077, U+E007F;
+    src: url("fonts/TwemojiCountryFlags.woff2") format("woff2");
+    font-display: swap;
+}
+#language-selector {
+    font-family: "Twemoji Country Flags", var(--bs-body-font-family);
+}
+
+@media (max-width: 575.98px) {
+    .item-card .card-body {
+        padding: .5rem !important;
+    }
+    .item-img-box {
+        height: 8rem;
+    }
+    .or-text {
+        padding-top: 0 !important;
     }
 }
 
-@media (max-width: 768px) {
-
-    .icon-n4px{
-        width: 0.5rem;
-        height: 0.5rem;
-    }
+/* Touch screens: comfortable tap targets */
+@media (pointer: coarse) {
     .btn {
-        padding: 0.4rem;
+        min-height: 2.5rem;
+        min-width: 2.5rem;
     }
-}
-
-@media (max-width: 576px) {
-
-
-    .icon-n4px{
-        width: 0.4rem;
-        height: 0.4rem;
+    .dropdown-item {
+        padding-top: .6rem;
+        padding-bottom: .6rem;
     }
-    .btn {
-        padding: 0.3rem;
+    .form-control-color {
+        width: 3rem;
+        height: 2.5rem;
     }
 }
 
@@ -112,7 +459,7 @@
 }
 
 .or-text {
-    padding-top: 29px;
+    padding-bottom: .4rem;
 }
 label {
     margin-bottom: 5px;
@@ -140,17 +487,7 @@ label {
     background-color: #e9ecef; /* Set hover background color to match Bootstrap theme */
 }
 
-.dynamic-img {
-    height: auto;
-    width: auto;
-    max-height: 10rem;
-    max-width: 10rem;
-}
-
-
-@media (min-width: 1300px) { /* 6 columns (large devices) */
-    .col-lg-2 .dynamic-img {
-        max-height: 14rem;
-        max-width: 14rem;
-    }
+/* A second backdrop (confirmation on top of a form) also dims the form */
+.modal-backdrop ~ .modal-backdrop {
+    z-index: 1060;
 }

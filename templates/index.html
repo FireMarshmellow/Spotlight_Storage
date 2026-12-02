@@ -5,96 +5,112 @@
     <title>Spotlight Storage</title>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
-    <link href="https://cdn.jsdelivr.net/npm/@yaireo/tagify/dist/tagify.css" rel="stylesheet" type="text/css"/>
+    <link href="../static/vendor/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN">
+    <link href="../static/vendor/tagify.css" rel="stylesheet" type="text/css" integrity="sha384-WFLqESDcLYQRlWIJnQc7vNZt6kigZgDqJ/sXg9DXtHJk3/lPW5nD0Br5VN8TvOAm"/>
     <link rel="stylesheet" type="text/css" href="../static/overrides.css" media="screen"/>
     <link rel="stylesheet" type="text/css" href="../static/bootstrap-negative-margins.css" media="screen"/>
 </head>
 <body>
 
-<nav class="navbar navbar-expand-md navbar-dark fixed-top bg-dark border-bottom border-light">
-    <div class="container-fluid">
+<nav class="navbar navbar-dark sticky-top bg-dark border-bottom border-light app-navbar">
+    <!-- Phones: brand, add and settings on top, search + sort + filter below (always visible).
+         Desktop: everything on one row. -->
+    <div class="container-fluid flex-wrap gap-2">
 
-        <a class="navbar-brand scroll-to-top" href="#">
+        <a class="navbar-brand scroll-to-top me-0 me-md-2" href="#">
             <img src="../static/favicon.png" alt="" width="32" height="32" class="d-inline-block align-text-top">
-            Spotlight Storage
+            <span class="brand-text">Spotlight Storage</span>
         </a>
-        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation">
-            <span class="navbar-toggler-icon"></span>
+
+        <button type="button" class="btn btn-outline-success pe-sm-3 flex-shrink-0 ms-auto ms-md-0 add-item-btn" data-bs-toggle="modal" data-bs-target="#item-modal" aria-labelledby="add_item">
+            <span class="icon-n4px">
+                <i data-lucide="plus" class="me-sm-2"></i>
+            </span>
+            <span id="add_item" class="d-none d-sm-inline">Add Item</span>
         </button>
-        <div class="collapse navbar-collapse" id="navbarCollapse">
-            <ul class="navbar-nav me-auto mb-2 mb-md-0">
-                <li class="nav-item">
-                    <button type="button" class="btn btn-outline-success pe-3" data-bs-toggle="modal" data-bs-target="#item-modal">
-                        <span class="icon-n4px">
-                            <i data-lucide="plus" class="me-2"></i>
-                        </span>
-                        <span id="add_item">Add Item</span>
-                    </button>
-                </li>
 
-
-                <!--<li class="nav-item">
-                    <a class="nav-link" href="https://youtu.be/7C4i-2IqSS4" target="_blank">Tutorial<i data-lucide="external-link" class="ms-1" style="height:20px; margin-top:-6px;"></i></a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="https://github.com/FireMarshmellow/M.I.M.O.S.A" target="_blank">GitHub Repo<i data-lucide="external-link" class="ms-1" style="height:20px; margin-top:-6px;"></i></a>
-                </li>-->
-            </ul>
-
-            <div class="row ml-4">
-                <div class="col-12">
-                    <div class="input-group mb-2 mb-md-0">
-                        <div class="d-flex align-items-center position-relative w-100 me-0 me-md-2">
-                            <input type="text" class="form-control flex-grow-1" placeholder="Search items..." id="search">
-                            <i data-lucide="search" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%);"></i>
-                        </div>
-                    </div>
-                </div>
+        <div class="d-flex gap-2 align-items-center order-last order-md-0 w-100 w-md-auto flex-md-grow-1 justify-content-md-end nav-tools">
+            <div class="position-relative flex-grow-1 nav-search">
+                <input type="search" class="form-control" placeholder="Search items..." id="search" enterkeyhint="search" autocomplete="off" aria-label="Search items">
+                <i data-lucide="search" class="nav-search-icon"></i>
             </div>
-
-
-            <div class="dropdown" data-bs-toggle="tooltip" id="sortingMethods_text" title="Sorting methods">
-                <button class="btn btn-outline-secondary my-2 my-md-0 me-0 me-md-2 dropdown-toggle icon-n6px" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+            <div class="dropdown flex-shrink-0" data-bs-toggle="tooltip" data-bs-trigger="hover" id="sortingMethods_text" title="Sorting methods">
+                <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Sort">
                     <i data-lucide="arrow-down-up"></i>
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end" id="sort_method">
-                    <li><a id="sortBybox" class="dropdown-item" href="#" onclick="sortItems('ip')"><i data-lucide="arrow-down-0-1" class="me-2"></i>Box</a></li>
-                    <li><a id="sortByid" class="dropdown-item" href="#" onclick="sortItems('id')"><i data-lucide="arrow-down-0-1" class="me-2"></i>ID</a></li>
-                    <li><a id="sortByname" class="dropdown-item" href="#" onclick="sortItems('name')"><i data-lucide="arrow-down-a-z" class="me-2"></i>Name</a></li>
-                    <li><a id="sortByquantity" class="dropdown-item" href="#" onclick="sortItems('quantity')"><i data-lucide="arrow-down-0-1" class="me-2"></i>Quantity</a>
-                    <li><a id="sortBylocation" class="dropdown-item" href="#" onclick="sortItems('position')"><i data-lucide="arrow-down-0-1" class="me-2"></i>Location</a>
-                    </li>
+                    <li><h6 class="dropdown-header" data-i18n="sort_by_label">Sort by (click again to reverse)</h6></li>
+                    <li><a id="sortByid" class="dropdown-item" href="#" data-sort="id">ID</a></li>
+                    <li><a id="sortByname" class="dropdown-item" href="#" data-sort="name">Name</a></li>
+                    <li><a id="sortByquantity" class="dropdown-item" href="#" data-sort="quantity">Quantity</a></li>
+                    <li><a id="sortBylocation" class="dropdown-item" href="#" data-sort="position">Location</a></li>
+                    <li><a id="sortBybox" class="dropdown-item" href="#" data-sort="ip">Box</a></li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li><h6 class="dropdown-header" data-i18n="group_by_label">Group by</h6></li>
+                    <li><a class="dropdown-item" href="#" data-group="none" data-i18n="group_none">No grouping</a></li>
+                    <li><a class="dropdown-item" href="#" data-group="box" data-i18n="group_box">Box</a></li>
+                    <li><a class="dropdown-item" href="#" data-group="placement" data-i18n="group_placement">Front / back</a></li>
+                    <li><a class="dropdown-item" href="#" data-group="box_placement" data-i18n="group_box_placement">Box, then front / back</a></li>
                 </ul>
             </div>
-            <div class="dropdown" data-bs-toggle="tooltip" id="sortingBytags_text" title="Sorting by Tags">
-                <button class="btn btn-outline-secondary my-2 my-md-0 me-0 me-md-2 dropdown-toggle icon-n6px" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+            <div class="dropdown flex-shrink-0" data-bs-toggle="tooltip" data-bs-trigger="hover" id="sortingBytags_text" title="Sorting by Tags">
+                <button class="btn btn-outline-secondary dropdown-toggle position-relative" type="button" id="tag-filter-button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Filter by tag">
                     <i data-lucide="filter"></i>
+                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-info text-dark d-none" id="tag-filter-count"></span>
                 </button>
-                <ul class="dropdown-menu dropdown-menu-end" id="sort_tags">
+                <ul class="dropdown-menu dropdown-menu-end tag-filter-menu" id="sort_tags">
                 </ul>
             </div>
-
-            <button class="btn btn-outline-secondary my-2 my-md-0 icon-n6px" type="button" data-bs-toggle="offcanvas" data-bs-target="#offcanvasSettings" aria-controls="offcanvasExample">
-                <i data-lucide="settings"></i>
-            </button>
-
-
-
         </div>
+
+        <button class="btn btn-outline-secondary flex-shrink-0" type="button" data-bs-toggle="offcanvas" data-bs-target="#offcanvasSettings" aria-controls="offcanvasSettings" aria-label="Settings">
+            <i data-lucide="settings"></i>
+        </button>
 
     </div>
 </nav>
 
-<div class="container-fluid mt-5 pt-3">
+<div class="container-fluid page-content">
     <div class="row">
-        <ul class="nav nav-tabs" id="espTabs">
+        <ul class="nav nav-tabs flex-nowrap overflow-auto text-nowrap esp-tabs" id="espTabs">
             <!-- ESP tabs will be dynamically populated here -->
         </ul>
     </div>
-    <div id="items-container-grid" class="row" style="margin-top: 2rem">
+    <div id="items-container-grid" class="row g-2 g-md-3 mt-2">
     </div>
     <div id="items-container-list"></div>
+
+    <!-- Empty states: first run, no items yet, nothing matches the search / filters -->
+    <div class="empty-state d-none" id="empty-no-nodes" role="status">
+        <i data-lucide="lamp-desk" class="empty-state-icon"></i>
+        <h2 class="h5" data-i18n="empty_welcome_title">Welcome to Spotlight Storage</h2>
+        <p class="text-body-secondary" data-i18n="empty_welcome_text">Start by adding a WLED node (one per storage box). Then add items and pick the drawers they are in.</p>
+        <button type="button" class="btn btn-success pe-3" data-bs-toggle="modal" data-bs-target="#esp-modal">
+            <span class="icon-n4px"><i data-lucide="plus" class="me-2"></i></span>
+            <span data-i18n="add_esp_button">Add WLED node</span>
+        </button>
+    </div>
+    <div class="empty-state d-none" id="empty-no-items" role="status">
+        <i data-lucide="package-open" class="empty-state-icon"></i>
+        <h2 class="h5" data-i18n="empty_items_title">No items yet</h2>
+        <p class="text-body-secondary" data-i18n="empty_items_text">Add your first item and choose which drawer LEDs light up for it.</p>
+        <button type="button" class="btn btn-success pe-3" data-bs-toggle="modal" data-bs-target="#item-modal">
+            <span class="icon-n4px"><i data-lucide="plus" class="me-2"></i></span>
+            <span data-i18n="add_item">Add Item</span>
+        </button>
+    </div>
+    <div class="empty-state d-none" id="empty-no-matches" role="status">
+        <i data-lucide="search-x" class="empty-state-icon"></i>
+        <h2 class="h5" data-i18n="empty_matches_title">No matching items</h2>
+        <p class="text-body-secondary" data-i18n="empty_matches_text">Nothing matches your search or filters.</p>
+        <button type="button" class="btn btn-outline-secondary pe-3" id="clear-filters-button">
+            <span class="icon-n4px"><i data-lucide="x" class="me-2"></i></span>
+            <span data-i18n="clear_filters">Clear search and filters</span>
+        </button>
+    </div>
+
+    <!-- Short feedback messages (item located, errors, ...) -->
+    <div class="toast-container position-fixed bottom-0 start-50 translate-middle-x p-3" id="toast-area" aria-live="polite" aria-atomic="true"></div>
     <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvasSettings" aria-labelledby="offcanvasSettingsLabel">
         <div class="offcanvas-header">
             <h5 class="offcanvas-title" id="offcanvasSettingsLabel">Settings</h5>
@@ -102,7 +118,7 @@
         </div>
         <div class="offcanvas-body">
             <div class="row mb-3">
-                <div class="btn-group mb-2" role="group">
+                <div class="btn-group mb-2 flex-wrap" role="group">
                     <button id="on-button" class="btn btn-success pe-3">
                         <span class="icon-n4px">
                             <i data-lucide="lightbulb" class="me-2"></i>
@@ -135,15 +151,29 @@
                 </div>
                 <input type="range" id="settings_timeout" name="timeout" min="0" max="300" step="1" class="form-range">
 
-                <div style="display: flex; align-items: center; margin-top: 10px;">
-                    <span id="locate_led_color_label" >Locate Color:</span>
-                    <input type="color" id="color-locate" name="locate" value="#00ff00" class="form-color" style="margin-left: 0.5rem; width: 2rem; height: 1rem; border: none; padding: 0;">
+                <div class="color-settings mt-2">
+                    <label class="color-setting" for="color-front">
+                        <input type="color" id="color-front" name="front" value="#00ffff" class="form-control form-control-color">
+                        <span data-i18n="front_led_color">Front color</span>
+                    </label>
+                    <label class="color-setting" for="color-back">
+                        <input type="color" id="color-back" name="back" value="#ff00ff" class="form-control form-control-color">
+                        <span data-i18n="back_led_color">Back color</span>
+                    </label>
+                    <label class="color-setting" for="color-standby">
+                        <input type="color" id="color-standby" name="standby" value="#f0f0f0" class="form-control form-control-color">
+                        <span id="standby_led_color_label">Standby color</span>
+                    </label>
                 </div>
-
-                <div style="display: flex; align-items: center; margin-top: 10px;">
-                    <span id="standby_led_color_label" >Standby Color:</span>
-                    <input type="color" id="color-standby" name="standby" value="#f0f0f0" class="form-color" style="margin-left: 0.5rem; width: 2rem; height: 1rem; border: none; padding: 0;">
+                <div class="form-text" data-i18n="front_back_color_help">Items at the front of a drawer light up in the front color, items at the back in the back color.</div>
+                <div class="d-flex align-items-center flex-wrap gap-3 mt-3">
+                    <div class="form-check form-switch mb-0">
+                        <input class="form-check-input" type="checkbox" role="switch" id="pulse-empty" checked>
+                        <label class="form-check-label mb-0" for="pulse-empty" data-i18n="pulse_empty_label">Pulse when out of stock</label>
+                    </div>
+                    <input type="color" id="color-pulse" name="pulse" value="#ff0000" class="form-control form-control-color" aria-label="Pulse color">
                 </div>
+                <div class="form-text" data-i18n="pulse_empty_help">Out-of-stock items light up in their normal color and pulse in this color while lit.</div>
 
             </div>
             <hr>
@@ -199,7 +229,27 @@
                 </div>
             </div>
             <hr>
-            <div class="col-4">
+            <div class="row">
+                <h6 data-i18n="backup_title">Backup</h6>
+                <div class="d-flex flex-wrap gap-2 mb-2">
+                    <a href="/api/export" class="btn btn-outline-primary pe-3" id="export-button">
+                        <span class="icon-n4px"><i data-lucide="download" class="me-2"></i></span>
+                        <span data-i18n="export_btn_label">Export</span>
+                    </a>
+                    <button type="button" class="btn btn-outline-secondary pe-3" id="import-button">
+                        <span class="icon-n4px"><i data-lucide="upload" class="me-2"></i></span>
+                        <span data-i18n="import_btn_label">Import</span>
+                    </button>
+                    <input type="file" id="import-file" accept=".json,application/json" class="d-none">
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="import-replace">
+                    <label class="form-check-label" for="import-replace" data-i18n="import_replace_label">Replace existing data on import (otherwise merge)</label>
+                </div>
+                <div class="form-text" data-i18n="backup_help">Exports settings, WLED nodes and items as a JSON file. Uploaded images are not included.</div>
+            </div>
+            <hr>
+            <div class="col-12 col-sm-8">
                 <div class="form-floating mb-3">
                     <select class="form-select" id="language-selector">
                     </select>
@@ -210,10 +260,10 @@
             <div class="form-floating mb-3">
                 <div class="row">
                     <div class="col-4">
-                        <a href="https://github.com/FireMarshmellow/M.I.M.O.S.A" target="_blank" class="btn btn-link">GitHub</a>
+                        <a href="https://github.com/FireMarshmellow/Spotlight_Storage" target="_blank" class="btn btn-link">GitHub</a>
                     </div>
                     <div class="col-4">
-                        <a href="https://github.com/FireMarshmellow/M.I.M.O.S.A/issues" target="_blank" class="btn btn-link">Bug Report</a>
+                        <a href="https://github.com/FireMarshmellow/Spotlight_Storage/issues" target="_blank" class="btn btn-link">Bug Report</a>
                     </div>
                     <div class="col-4">
                         <a href="https://www.youtube.com/@Mellow_labs" target="_blank" class="btn btn-link">Youtube</a>
@@ -232,45 +282,73 @@
         </div>
     </div>
 
-    <div class="modal fade" id="item-modal" tabindex="-1" aria-labelledby="item-modal-label" aria-hidden="true">
-        <div class="modal-dialog">
+    <div class="modal fade" id="item-modal" data-bs-backdrop="static" tabindex="-1" aria-labelledby="item-modal-label" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">
             <div class="modal-content">
                 <div class="modal-header">
                     <h1 class="modal-title fs-5" id="item-modal-label">Add Item</h1>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" onclick="resetModal()"> </button>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" data-reset-item-modal> </button>
                 </div>
                 <div class="modal-body">
-                    <div class="alert alert-danger d-none" id="item-error-alert">Please enter values in the follow empty fields:<br><span id="item-error-list"></span>
+                    <div class="alert alert-danger d-none" id="item-error-alert"><span id="item-error-list"></span>
                     </div>
                     <div class="form-floating mb-3">
                         <input type="text" class="form-control" id="item_name" placeholder="Name" required>
-                        <label id="item_name_label" for="item_name">Item name</label>
+                        <label id="item_name_label" class="required" for="item_name">Item name</label>
+                        <div class="invalid-feedback" data-i18n="field_required">This field is required.</div>
                     </div>
                     <div class="form-floating mb-3">
-                        <input type="text" class="form-control" id="item_url" placeholder="URL">
+                        <input type="url" class="form-control" id="item_url" placeholder="URL" inputmode="url">
                         <label id="item_url_label" for="item_url">Item URL</label>
+                        <div class="invalid-feedback" data-i18n="url_invalid">Enter a link starting with http:// or https://.</div>
                     </div>
-                    <div class="form-floating mb-3">
-                        <input type="number" class="form-control" id="item_quantity" placeholder="1" required>
-                        <label id="item_quantity_label" for="item_quantity">Item quantity</label>
-                    </div>
-
-                    <div class="row">
-                        <div class="col-4 pe-2">
-                            <div class="form mb-3">
-                                <label id="item_imageUrl_label" for="item_image">Item image URL</label>
-                                <input type="url" class="form-control" id="item_image" placeholder="https://placehold.co/150x100">
-
+                    <div class="row g-2">
+                        <div class="col-12 col-sm-4">
+                            <div class="form-floating mb-3">
+                                <input type="number" class="form-control" id="item_quantity" placeholder="0" value="0" min="0" step="1" inputmode="numeric" required>
+                                <label id="item_quantity_label" class="required" for="item_quantity">Item quantity</label>
+                                <div class="invalid-feedback" data-i18n="item_quantity_invalid">Quantity must be a whole number of 0 or more.</div>
                             </div>
                         </div>
-                        <div class="col-1 text-center or-text">
-                            <span id="or_text">or</span>
-                        </div>
-                        <div class="col-7 ps-2">
-                            <div class="form">
-                                <label id="item_imageUplad_label" for="item_image_upload">Upload image file</label>
-                                <input type="file" class="form-control" id="item_image_upload" name="file">
+                        <div class="col-12 col-sm-4">
+                            <div class="form-floating mb-3">
+                                <input type="text" class="form-control" id="item_article_number" placeholder="Article number" autocomplete="off">
+                                <label data-i18n="item_article_number_label" for="item_article_number">Article number / barcode</label>
                             </div>
+                        </div>
+                        <div class="col-12 col-sm-4">
+                            <div class="form-floating mb-3">
+                                <select class="form-select" id="item_placement">
+                                    <option value="front" data-i18n="placement_front" selected>Front</option>
+                                    <option value="back" data-i18n="placement_back">Back</option>
+                                </select>
+                                <label data-i18n="item_placement_label" for="item_placement">Position in drawer</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="d-flex align-items-center flex-wrap gap-3">
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" role="switch" id="item_custom_color">
+                                <label class="form-check-label mb-0" for="item_custom_color" data-i18n="item_custom_color_label">Own LED color</label>
+                            </div>
+                            <input type="color" class="form-control form-control-color" id="item_locate_color" value="#00ffff" disabled aria-label="LED color">
+                        </div>
+                        <div class="form-text" data-i18n="item_custom_color_help">Off: uses the front or back color from Settings.</div>
+                    </div>
+
+                    <div class="row g-2 align-items-end mb-3">
+                        <div class="col-12 col-sm">
+                            <label id="item_imageUrl_label" for="item_image">Item image URL</label>
+                            <input type="url" class="form-control" id="item_image" placeholder="https://placehold.co/150x100" inputmode="url">
+                        </div>
+                        <div class="col-12 col-sm-auto text-center or-text">
+                            <span id="or_text" data-i18n="or_text">or</span>
+                        </div>
+                        <div class="col-12 col-sm">
+                            <label id="item_imageUplad_label" for="item_image_upload">Upload image file</label>
+                            <input type="file" class="form-control" id="item_image_upload" name="file" accept="image/png,image/jpeg,image/gif,image/webp">
                         </div>
                     </div>
 
@@ -279,32 +357,38 @@
                         <input type="text" class="form-control" id="item_tags">
                     </div>
 
-                    <label for="item_esp_select" id="item_esp_select_label">Select an ESP device</label>
+                    <label for="item_esp_select" id="item_esp_select_label" class="required">Select an ESP device</label>
                     <select class="form-select mb-3" id="item_esp_select">
                     </select>
-                    <div>
-                        <button id="test_led_button" class="btn btn-success pe-3">
+                    <div class="alert alert-warning d-none align-items-center flex-wrap gap-2" id="item-no-nodes">
+                        <span data-i18n="item_no_nodes_text">Add a WLED node first: items are assigned to the drawers of a box.</span>
+                        <button type="button" class="btn btn-sm btn-warning" id="item-add-node-button" data-i18n="add_esp_button">Add WLED node</button>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 mb-2">
+                        <button id="test_led_button" class="btn btn-success pe-3" type="button">
                             <span class="icon-n4px">
                                 <i data-lucide="lightbulb" class="me-2"></i>
                             </span>
                             <span id="test_led_btn_label">Test LEDs</span>
                         </button>
-                        <button id="clear_led_button" class="btn btn-danger pe-3">
+                        <button id="clear_led_button" class="btn btn-danger pe-3" type="button">
                             <span class="icon-n4px">
                                 <i data-lucide="x" class="me-2"></i>
                             </span>
                             <span id="clear_grid_btn_label">Clear Grid</span>
                         </button>
                     </div>
-                    <p id="item_select_leds_label">Select LEDs to assign to item</p>
+                    <p class="mb-2"><span id="item_select_leds_label" class="required">Select LEDs to assign to item</span></p>
 
-                    <div id="item-canvas-container" class="col-10 mx-auto">
+                    <div id="item-canvas-container" class="canvas-container">
                         <canvas id="item-responsive-canvas"></canvas>
                     </div>
+                    <div class="invalid-feedback" id="item_leds_feedback" data-i18n="item_led_positions_required">Select at least one LED.</div>
+                    <p class="form-text mt-3 mb-0"><span class="text-danger">*</span> <span data-i18n="required_fields_hint">required</span></p>
 
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary pe-3" id="cancel-item-button" data-bs-dismiss="modal"  onclick="resetModal()">
+                    <button type="button" class="btn btn-secondary pe-3" id="cancel-item-button" data-bs-dismiss="modal" data-reset-item-modal>
                         <span class="icon-n4px">
                             <i data-lucide="x" class="me-2"></i>
                         </span>
@@ -323,32 +407,38 @@
 
 
     <div class="modal fade" id="inventur-modal" tabindex="-1" aria-labelledby="inventur-modal-label" aria-hidden="true">
-        <div class="modal-dialog">
+        <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down">
             <div class="modal-content">
                 <div class="modal-header">
                     <h1 id="inventur_box_label" class="modal-title fs-5" >Inventur</h1>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body text-center">
+                    <p class="small text-body-secondary mb-1" id="inventur-progress" aria-live="polite"></p>
                     <!-- Display the text of the current item -->
                     <p id="current-item-text" class="h5 mb-2"></p>
                     <div class="d-flex justify-content-center align-items-center mb-4">
                         <button id="minus-btn-inventur" class="btn btn-outline-danger me-2 minus-btn" data-bs-toggle="tooltip" title="-1 from stock">
                             <i data-lucide="minus"></i>
                         </button>
-                        <span id="current-item-amount" class="h6 text-muted"></span>
+                        <span id="current-item-amount" class="fs-3 fw-semibold mx-3 inventur-amount"></span>
                         <button id="plus-btn-inventur" class="btn btn-outline-success ms-2 plus-btn" data-bs-toggle="tooltip" title="+1 to stock">
                             <i data-lucide="plus"></i>
                         </button>
                     </div>
-                    <img id="current-item-img" class="img-fluid rounded mb-4" style="height: 15rem; width: auto; min-width: 10rem; max-width: 50rem;">
+                    <img id="current-item-img" class="img-fluid rounded mb-4 inventur-img" alt="">
+                    <div id="current-item-noimg" class="item-img-placeholder inventur-noimg mb-4 d-none"><i data-lucide="image-off"></i></div>
                     <!-- Add buttons with better styling -->
-                    <div class="d-flex justify-content-center">
-                        <button id="edit-btn-inventur" class="btn btn-outline-primary me-2" data-bs-toggle="tooltip" title="Edit">
+                    <div class="d-flex justify-content-center flex-wrap gap-2">
+                        <button id="prev-btn-inventur" class="btn btn-outline-secondary">
+                            <i data-lucide="step-back"></i>
+                            <span data-i18n="previous_btn_label">Previous</span>
+                        </button>
+                        <button id="edit-btn-inventur" class="btn btn-outline-primary" data-bs-toggle="tooltip" title="Edit">
                             <i data-lucide="file-edit"></i>
                             <span id="edit_inventur_btn_label">Edit</span>
                         </button>
-                        <button id="continue-btn-inventur" class="btn btn-outline-success" data-bs-toggle="tooltip" title="Continue">
+                        <button id="continue-btn-inventur" class="btn btn-success" data-bs-toggle="tooltip" title="Continue">
                             <i data-lucide="step-forward"></i>
                             <span id="continue_inventur_btn_label">Continue</span>
                         </button>
@@ -357,19 +447,19 @@
 
 
                 <div class="modal-footer">
-                    <!-- Add a button to continue -->
-                    <button type="button" class="btn btn-secondary pe-3" id="cancel-inventur-button" data-bs-dismiss="modal">
+                    <p class="form-text me-auto mb-0" data-i18n="inventur_saved_hint">Changes are saved immediately.</p>
+                    <button type="button" class="btn btn-secondary pe-3 d-none" id="cancel-inventur-button" data-bs-dismiss="modal">
                         <span class="icon-n4px">
                             <i data-lucide="x" class="me-2"></i>
                         </span>
                         <span id="cancel_inventur_btn_label">Cancel</span>
                     </button>
                     <!-- Add a button to save the item -->
-                    <button type="button" class="btn btn-success pe-3" id="save-inventur-button" data-bs-dismiss="modal">
+                    <button type="button" class="btn btn-primary pe-3" id="save-inventur-button" data-bs-dismiss="modal">
                         <span class="icon-n4px">
-                            <i data-lucide="save" class="me-2"></i>
+                            <i data-lucide="check" class="me-2"></i>
                         </span>
-                        <span id="save_inventur_btn_label">Save</span>
+                        <span id="save_inventur_btn_label">Done</span>
                     </button>
                 </div>
             </div>
@@ -379,48 +469,9 @@
 
 
 
-    <div class="modal fade" id="esp-override-modal" tabindex="-1" aria-labelledby="espOverrideModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="espOverrideModalLabel">Confirmation</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    <p>Are you sure you want to override an existing ESP device: <span id="deviceNameSpan"></span> with IP address
-                        <span id="ipAddressSpan"></span>?</p>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">No</button>
-                    <button type="button" class="btn btn-danger" id="confirmOverride">Yes</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-
-    <div class="modal fade" id="esp-delete-modal" tabindex="-1" aria-labelledby="espDeleteModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="espDeleteModalLabel">Confirmation</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    <p>Are you sure you want to delete ESP device <span id="deviceNameSpan"></span> with IP address
-                        <span id="ipAddressSpan"></span>?</p>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">No</button>
-                    <button type="button" class="btn btn-danger" id="confirmDelete">Yes</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
     <!-- Crop Image Modal -->
     <div class="modal fade" id="cropImageModal" tabindex="-1" aria-labelledby="cropImageModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-lg">
+        <div class="modal-dialog modal-lg modal-fullscreen-sm-down">
             <div class="modal-content">
                 <div class="modal-header">
                     <h5 class="modal-title" id="cropImageModalLabel">Crop Image</h5>
@@ -431,7 +482,7 @@
                         <img id="imageToCrop" src="" alt="Image to Crop" style="max-width: 100%; max-height: 100%; object-fit: contain;">
                     </div>
                 </div>
-                <div class="modal-footer">
+                <div class="modal-footer flex-wrap">
                     <button type="button" class="btn btn-secondary" id="cropCancel" data-bs-dismiss="modal">Cancel</button>
                     <button id="download-image-btn" class="btn btn-primary">Download Image</button>
                     <button type="button" class="btn btn-primary" id="cropAndSaveBtn" data-bs-dismiss="modal">Crop and save</button>
@@ -442,40 +493,44 @@
 
 
 
-    <div class="modal fade" id="esp-modal" tabindex="-1" aria-labelledby="esp-modal-label" aria-hidden="true">
-        <div class="modal-dialog">
+    <div class="modal fade" id="esp-modal" data-bs-backdrop="static" tabindex="-1" aria-labelledby="esp-modal-label" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h1 class="modal-title fs-5" id="esp-modal-label">Add ESP</h1>
+                    <h1 class="modal-title fs-5" id="esp-modal-label">Add WLED node</h1>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    <div class="alert alert-danger d-none" id="esp-error-alert">Please enter values in the follow empty fields:<br><span id="error-list"></span>
+                    <div class="alert alert-danger d-none" id="esp-error-alert"><span id="error-list"></span>
                     </div>
                     <div class="form-floating mb-3">
                         <input type="text" class="form-control" id="esp_name" placeholder="Name" required>
-                        <label id="esp_name_text" for="esp_name">Name</label>
+                        <label id="esp_name_text" class="required" for="esp_name">Name</label>
+                        <div class="invalid-feedback" data-i18n="field_required">This field is required.</div>
                     </div>
                     <div class="form-floating mb-3">
-                        <input type="text" class="form-control" id="esp_ip" placeholder="IP">
-                        <label id="esp_ip_text" for="esp_ip">IP address</label>
+                        <input type="text" class="form-control" id="esp_ip" placeholder="IP" inputmode="decimal" autocomplete="off" required>
+                        <label id="esp_ip_text" class="required" for="esp_ip">IP address</label>
+                        <div class="invalid-feedback" data-i18n="esp_ip_invalid">Enter a valid IP address, e.g. 192.168.1.50.</div>
                     </div>
-                    <div class="row">
-                        <div class="col-6 pe-2">
+                    <div class="row g-2">
+                        <div class="col-6">
                             <div class="form-floating mb-3">
-                                <input type="number" class="form-control" id="esp_rows" placeholder="4" min="1" value="4" required>
-                                <label id="esp_rows_text" for="esp_rows">Rows</label>
+                                <input type="number" class="form-control" id="esp_rows" placeholder="4" min="1" value="4" inputmode="numeric" required>
+                                <label id="esp_rows_text" class="required" for="esp_rows">Rows</label>
+                                <div class="invalid-feedback" data-i18n="number_min_one">Must be 1 or more.</div>
                             </div>
                         </div>
-                        <div class="col-6 ps-2">
+                        <div class="col-6">
                             <div class="form-floating mb-3">
-                                <input type="number" class="form-control" id="esp_columns" placeholder="4" min="1" value="4" required>
-                                <label id="esp_columns_text" for="esp_columns">Columns</label>
+                                <input type="number" class="form-control" id="esp_columns" placeholder="4" min="1" value="4" inputmode="numeric" required>
+                                <label id="esp_columns_text" class="required" for="esp_columns">Columns</label>
+                                <div class="invalid-feedback" data-i18n="number_min_one">Must be 1 or more.</div>
                             </div>
                         </div>
                     </div>
-                    <div class="row">
-                        <div class="col-4 pe-0">
+                    <div class="row g-2">
+                        <div class="col-12 col-sm-4">
                             <div class="form-floating mb-3">
                                 <select class="form-select" id="esp_startx">
                                     <option id="left_label" selected data-startx="Left">Left</option>
@@ -484,7 +539,7 @@
                                 <label id="start_left_label" for="esp_startx">Start Left</label>
                             </div>
                         </div>
-                        <div class="col-4">
+                        <div class="col-12 col-sm-4">
                             <div class="form-floating mb-3">
                                 <select class="form-select" id="esp_starty">
                                     <option id="top_label" selected data-starty="Top">Top</option>
@@ -494,7 +549,7 @@
                             </div>
 
                         </div>
-                        <div class="col-4 ps-0">
+                        <div class="col-12 col-sm-4">
                             <div class="form-floating mb-3">
                                 <select class="form-select" id="esp_serpentine">
                                     <option id="horizontal_label" selected data-serpentine="Horizontal">Horizontal</option>
@@ -504,9 +559,18 @@
                             </div>
                         </div>
                     </div>
-                    <div id="esp-canvas-container" class="col-10 mx-auto">
+                    <div class="form-floating mb-1">
+                        <input type="text" class="form-control" id="esp_row_layout" placeholder="6,6,6,6,6,3,3" autocomplete="off" inputmode="numeric">
+                        <label data-i18n="esp_row_layout_label" for="esp_row_layout">Drawers per row (optional)</label>
+                        <div class="invalid-feedback" data-i18n="esp_row_layout_invalid">Use comma-separated whole numbers, e.g. 6,6,6,3,3.</div>
+                    </div>
+                    <div class="form-text mb-3" data-i18n="esp_row_layout_help">
+                        For boxes with uneven rows: one number per row, top to bottom (per column, left to right, for vertical serpentine), e.g. 6,6,6,6,6,3,3. Leave empty for a regular grid.
+                    </div>
+                    <div id="esp-canvas-container" class="canvas-container">
                         <canvas id="esp-responsive-canvas"></canvas>
                     </div>
+                    <p class="form-text mt-3 mb-0"><span class="text-danger">*</span> <span data-i18n="required_fields_hint">required</span></p>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary pe-3" data-bs-dismiss="modal">
@@ -525,17 +589,34 @@
             </div>
         </div>
     </div>
-</div>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/@yaireo/tagify"></script>
-<script src="https://cdn.jsdelivr.net/npm/@yaireo/tagify/dist/tagify.polyfills.min.js"></script>
-<script src="https://unpkg.com/lucide@latest"></script>
-<script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.9.2/dist/umd/popper.min.js"></script>
-<script src="https://code.jquery.com/jquery-3.6.4.min.js"></script>
-<link  href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.12/cropper.min.css" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.12/cropper.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/masonry/4.2.2/masonry.pkgd.min.js"></script>
+    <!-- Generic confirmation dialog (see confirmDialog() in script.js) -->
+    <div class="modal fade" id="confirm-modal" tabindex="-1" aria-labelledby="confirm-modal-title" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="confirm-modal-title">Confirmation</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-0" id="confirm-modal-text"></p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" id="confirm-modal-cancel">Cancel</button>
+                    <button type="button" class="btn btn-danger" id="confirm-modal-ok">OK</button>
+                </div>
+            </div>
+        </div>
+    </div>
 
+</div>
+<script src="../static/vendor/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL"></script>
+<script src="../static/vendor/tagify.js" integrity="sha384-l3Fn0B60NCHpAg1Z2EH4w/F7+T4eTOnKFeu3RjlbNLbZsivRi3VnbcN2YCvoQqoS"></script>
+<script src="../static/vendor/lucide.min.js" integrity="sha384-64z4N640tVzhAicQVGzxE/48VNN9yS53U5kv9UH8ca7xGU4KSJ9zz8nD4C2BEerP"></script>
+<script src="../static/vendor/jquery.min.js" integrity="sha384-UG8ao2jwOWB7/oDdObZc6ItJmwUkR/PfMyt9Qs5AwX7PsnYn1CRKCTWyncPTWvaS"></script>
+<link href="../static/vendor/cropper.min.css" rel="stylesheet" integrity="sha384-1arqhTHsGLPVJdhZo8SAycbI+y5k+G7khi5bTZ4BxHJIpCfvWoeSDgXEXXRxB/9G">
+<script src="../static/vendor/cropper.min.js" integrity="sha384-P65gU1u4/dZpqRQ0AVqW+DHPwXmNAR84Qk31dC95hjk0WatF1GsVF1zRm/0uB+o0"></script>
+
+<script src="../static/api.js"></script>
 <script src="../static/images.js"></script>
 <script src="../static/script.js"></script>
 <script src="../static/esp.js"></script>
@@ -544,10 +625,7 @@
 <script src="../static/gen_grid.js"></script>
 <script src="../static/color-modes.js"></script>
 <script src="../static/translation.js"></script>
-
-<script>
-    lucide.createIcons();
-</script>
+<script src="../static/init.js"></script>
 </body>
 
 </html>

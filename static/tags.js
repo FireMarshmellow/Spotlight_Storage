@@ -3,6 +3,7 @@ const maxSelectedTags  = 10
 const sortTagsDropdown = document.getElementById('sort_tags');
 let tags = [];
 let filterTags = []
+let lastTagData = [];
 const tagify = new Tagify(input, {
     whitelist: [],
     dropdown: {
@@ -74,8 +75,6 @@ function removeAllTags(){
 }
 
 function sortItemsByTag(filter) {
-    const itemsContainer = document.getElementById('items-container-grid');
-    const items = Array.from(itemsContainer.children);
     if(filter === ""){
         filterTags = [];
     }else{
@@ -87,28 +86,7 @@ function sortItemsByTag(filter) {
         }
     }
     toggleSelectedTag();
-    Array.from(items).forEach((item) => {
-        const itemTags = item.dataset.tags;
-        const cleanedTags = itemTags.replace(/[\[\]'"`]/g, ''); // Remove square brackets, single quotes, double quotes, and backticks
-        const itemTagsArray = cleanedTags.split(',');
-        let shouldDisplay = true;
-        if (filterTags.length > 0) {
-            // Check if all filters are present in itemTagsArray
-            filterTags.forEach(searchText => {
-                const searchTextLower = searchText.toLowerCase();
-
-                if (!itemTagsArray.some(itemTag => itemTag.toLowerCase().includes(searchTextLower))) {
-                    shouldDisplay = false;
-                }
-            });
-        }
-        if (shouldDisplay) {
-            item.style.display = "flex";
-        } else {
-            item.style.display = "none";
-        }
-    });
-
+    applyItemFilters();
 }
 function createSortMenuItem(text, onClickHandler, count) {
     const listItem = document.createElement('li');
@@ -118,13 +96,25 @@ function createSortMenuItem(text, onClickHandler, count) {
     anchor.classList.add('dropdown-item');
     anchor.href = '#';
     if (text === "Clear Tags") {
-        anchor.innerHTML = '<span class="icon-n4px"><i data-lucide="x" class="me-2"></i>Clear Tags</span>';
-        anchor.classList.add('disabled')
+        anchor.innerHTML = '<span class="icon-n4px"><i data-lucide="x" class="me-2"></i></span>';
+        const label = document.createElement('span');
+        label.textContent = t('clear_tags', 'Clear tags');
+        anchor.appendChild(label);
+        anchor.classList.toggle('disabled', filterTags.length === 0);
     } else {
-        anchor.innerHTML = `${text} <span class="tag-count" style="color: #888;">(${count})</span>`;
+        anchor.textContent = `${text} `;
+        const countSpan = document.createElement('span');
+        countSpan.className = 'tag-count';
+        countSpan.className = 'tag-count text-body-secondary';
+        countSpan.textContent = `(${count})`;
+        anchor.appendChild(countSpan);
     }
     div.classList.add('dropdown-divider');
-    anchor.onclick = onClickHandler;
+    anchor.onclick = (event) => {
+        event.preventDefault();
+        onClickHandler();
+    };
+    if (text !== "Clear Tags") anchor.classList.toggle('active', filterTags.includes(text));
     listItem.appendChild(anchor);
     if( text === "Clear Tags") {
         listItem.appendChild(div);
@@ -132,7 +122,14 @@ function createSortMenuItem(text, onClickHandler, count) {
     return listItem;
 }
 
+// Rebuild the menu with the current language (called after a language change)
+function refreshTagMenu() {
+    populateSortTagsMenu(lastTagData);
+    toggleSelectedTag();
+}
+
 function populateSortTagsMenu(tagDataArray) {
+    lastTagData = tagDataArray;
     const sortTagsMenu = document.getElementById('sort_tags');
 
     // Clear existing menu items
@@ -144,6 +141,13 @@ function populateSortTagsMenu(tagDataArray) {
     tagDataArray.forEach(({ tag, count }) => {
         sortTagsMenu.appendChild(createSortMenuItem(tag, () => sortItemsByTag(tag), count));
     });
+    if (tagDataArray.length === 0) {
+        const empty = document.createElement('li');
+        empty.className = 'dropdown-item-text text-body-secondary small';
+        empty.textContent = t('no_tags_yet', 'No tags yet. Add tags to items to filter by them.');
+        sortTagsMenu.appendChild(empty);
+    }
+    lucide.createIcons({ nodes: [sortTagsMenu] });
 }
 
 
@@ -151,8 +155,14 @@ function populateSortTagsMenu(tagDataArray) {
 // Function to toggle a class on selected options
 function toggleSelectedTag() {
 
+    // Number of active tag filters on the filter button
+    const badge = document.getElementById('tag-filter-count');
+    badge.textContent = filterTags.length;
+    badge.classList.toggle('d-none', filterTags.length === 0);
+    document.getElementById('tag-filter-button').classList.toggle('filter-active', filterTags.length > 0);
+
     // Get all list items under sortTagsDropdown
-    const listItems = Array.from(sortTagsDropdown.querySelectorAll('li'));
+    const listItems = Array.from(sortTagsDropdown.querySelectorAll('li')).filter(li => li.querySelector('a'));
 
     // Remove the "active" class from all options
     listItems.forEach(li => {
@@ -177,6 +187,7 @@ function toggleSelectedTag() {
 }
 
 
+populateSortTagsMenu([]);
 fetchDataAndLoadTags();
 
 

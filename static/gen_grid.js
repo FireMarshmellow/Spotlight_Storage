@@ -1,4 +1,18 @@
 let clickedCells = [];
+
+// Desktop (mouse, wide window): cells shrink so the whole box fits on screen.
+// Touch screens keep large cells that are easy to tap, scrolling sideways if needed.
+function isDesktopGrid() {
+    return window.matchMedia('(min-width: 768px) and (pointer: fine)').matches;
+}
+
+function gridCellSize(fitSize, rowsTall, touchMin) {
+    if (isDesktopGrid()) {
+        const byHeight = (window.innerHeight * 0.45) / Math.max(rowsTall, 1);
+        return Math.max(32, Math.min(fitSize, 64, byHeight));
+    }
+    return Math.max(fitSize, touchMin);
+}
 let selectedCells = []
 let isEventListened = false;
 let canvas;
@@ -44,19 +58,31 @@ function drawGrid(mode, rows, columns, startX, startY, serpentineDirection) {
     columns = parseInt(columns);
     rows = parseInt(rows);
 
+    const customLayout = mode === "esp"
+        ? parseRowLayout(document.getElementById('esp_row_layout').value)
+        : getSelectedEspLayout();
+    if (customLayout) {
+        canvasContainer.style.overflowX = '';
+        drawLayoutGrid(mode, customLayout, startX, startY, serpentineDirection);
+        if (mode === "item" && !isEventListened) {
+            canvas = responsiveCanvas;
+            canvas.addEventListener('click', function (event) {
+                handleCellClick(event, mode);
+            });
+            isEventListened = true;
+        }
+        return;
+    }
+    layoutCells = null;
+
     //console.log("startX: " + startX + ", " + "startY: " + startY + ", " + "serpentineDirection: " + serpentineDirection)
     canvas = document.getElementById(mode + '-responsive-canvas');
     let ctx = canvas.getContext('2d');
     let lineWidth = 2;
-    let boxSize = (canvas.width - lineWidth) / columns;
-
-    //Overflow detection if canvas is too small for amount of columns
-    if (boxSize <= 60) {
-        boxSize = 60;
-        canvas.width = (boxSize * columns) + lineWidth;
-        canvasContainer.style.overflowX = 'scroll';
-
-    }
+    // Cell size: big touch targets on phones, compact on desktop so the box fits on screen
+    let boxSize = gridCellSize((canvas.width - lineWidth) / columns, rows, 60);
+    canvas.width = (boxSize * columns) + lineWidth;
+    canvasContainer.style.overflowX = canvas.width > containerWidth + 1 ? 'auto' : '';
     canvas.height = (boxSize * rows) + lineWidth;
    
     let lineColour = "#0d6efd";
@@ -256,6 +282,7 @@ function drawGrid(mode, rows, columns, startX, startY, serpentineDirection) {
 
 }
 function handleCellClick(event, mode) {
+    document.getElementById(mode + '-canvas-container').classList.remove('is-invalid');
     const selectEspDropdown = document.getElementById('item_esp_select');
     const rows = parseInt(selectEspDropdown.options[selectEspDropdown.selectedIndex].getAttribute("data-esp-rows"));
     const columns = parseInt(selectEspDropdown.options[selectEspDropdown.selectedIndex].getAttribute("data-esp-columns"));
@@ -273,25 +300,33 @@ function handleCellClick(event, mode) {
 
     const canvas = document.getElementById(mode + '-responsive-canvas');
     const canvasContainer = document.getElementById(mode + '-canvas-container');
+
+    if (getSelectedEspLayout() && layoutCells) {
+        const r = canvas.getBoundingClientRect();
+        const px = (event.clientX - r.left) * (canvas.width / r.width);
+        const py = (event.clientY - r.top) * (canvas.height / r.height);
+        const hit = layoutCells.find(c => px >= c.x && px < c.x + c.w && py >= c.y && py < c.y + c.h);
+        if (!hit) return;
+        const idx = clickedCells.indexOf(hit.number);
+        if (idx === -1) clickedCells.push(hit.number); else clickedCells.splice(idx, 1);
+        redrawGrid(rows, columns, "item", startX, startY, serpentineDirection);
+        return;
+    }
     let lineWidth = 2;
     let boxSize = (canvas.width - lineWidth) / columns;
-    if (boxSize <= 60) {
-        boxSize = 60;
-    }
 
-    // Get the size and position of the canvas
+    // Click position in canvas pixels (the canvas may be scaled or scrolled sideways)
     let rect = canvas.getBoundingClientRect();
-
-    // Calculate the x and y coordinates of the click relative to the canvas
-    let offsetX = rect.left + window.scrollX;  // Ensure offsetX accounts for window scroll
-    let x = event.clientX - offsetX;
-    let y = event.clientY - rect.top ;
+    let x = (event.clientX - rect.left) * (canvas.width / rect.width);
+    let y = (event.clientY - rect.top) * (canvas.height / rect.height);
+    if (x < 0 || y < 0) return;
 
     //console.log("Click coordinates relative to canvas - X:", x, "Y:", y);  // Debugging click coordinates
 
     // Calculate which row and column was clicked based on the click coordinates
     let clickedRow = Math.floor(y / boxSize);
     let clickedColumn = Math.floor(x / boxSize);
+    if (clickedRow >= rows || clickedColumn >= columns) return;
 
     //console.log("ClickedRow:", clickedRow, "ClickedColumn:", clickedColumn);  // Debugging clicked row and column
 
@@ -334,14 +369,18 @@ function calculateLedNumber(row, column, startX, startY, serpentineDirection, ro
 }
 
 function redrawGrid(rows, columns, mode, startX, startY, serpentineDirection) {
+    if (mode === "item") {
+        const customLayout = getSelectedEspLayout();
+        if (customLayout) {
+            drawLayoutGrid(mode, customLayout, startX, startY, serpentineDirection);
+            return;
+        }
+    }
      canvas = document.getElementById(mode + '-responsive-canvas');
 
     let ctx = canvas.getContext('2d');
     let lineWidth = 2;
     let boxSize = (canvas.width - lineWidth) / columns;
-    if(boxSize <= 60) {
-        boxSize = 60;
-    }
     ctx.lineWidth = lineWidth;
     let halfLineWidth = lineWidth / 2;
     let circleRadius = Math.min(boxSize, boxSize) / 15;
@@ -386,23 +425,37 @@ function TestLights() {
     const selectedEsp = selectEspDropdown.options[selectedEspIndex];
     if (selectedEsp.disabled) {
         // Nothing is selected or "Please add an ESP device first..." is selected, so we can't proceed
-        alert("Please select an ESP to Test.");
+        showToast(t('item_no_nodes_text', 'Add a WLED node first: items are assigned to the drawers of a box.'), 'danger');
+        return;
+    }
+    if (clickedCells.length === 0) {
+        showToast(t('item_led_positions_required', 'Select at least one LED.'), 'info');
         return;
     }
     const ip = selectedEsp.dataset.espIp;
     const data = {};
     data[ip] = clickedCells;
-    fetch('/test_lights', {
+    // Test with the colour the item will really light up in
+    const params = new URLSearchParams({ placement: document.getElementById('item_placement').value });
+    if (document.getElementById('item_custom_color').checked) {
+        params.set('color', document.getElementById('item_locate_color').value);
+    }
+    fetch(`/test_lights?${params}`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
         },
         body: JSON.stringify(data),
     })
-        .then(response => response.json())
-        .then()
+        .then(response => {
+            if (response.ok) return;
+            return response.json().catch(() => ({})).then(data => {
+                showToast(data.code ? locateErrorText(data) : t('led_request_failed', 'The WLED nodes did not accept the request.'), 'danger');
+            });
+        })
         .catch((error) => {
             console.error('Error:', error);
+            showToast(t('server_unreachable', 'Could not reach the Spotlight Storage server.'), 'danger');
         });
 }
 
@@ -471,3 +524,162 @@ function convertLedNumber(ledNumber, startX, startY, serpentineDirection, rows, 
 }
 
 
+
+
+// ---------------------------------------------------------------------------
+// Uneven drawer layouts, e.g. a box with 5 rows of 6 drawers and 2 rows of 3.
+// A layout is a list of drawer counts per "lane": rows (top to bottom) for
+// horizontal serpentine, columns (left to right) for vertical serpentine.
+// Each lane is split into equal-width cells, so wider drawers get wider cells.
+// Numbers follow the physical strip order, so the backend maps LED n -> n-1.
+// ---------------------------------------------------------------------------
+let layoutCells = null;
+
+function parseRowLayout(value) {
+    if (value === null || value === undefined) return null;
+    const text = String(value).trim();
+    if (text === "") return null;
+    const parts = text.split(/[,;]/).map(p => p.trim()).filter(p => p !== "");
+    if (parts.length === 0) return null;
+    const counts = parts.map(Number);
+    if (counts.some(n => !Number.isInteger(n) || n <= 0)) return null;
+    return counts;
+}
+
+function getSelectedEspLayout() {
+    const select = document.getElementById('item_esp_select');
+    if (!select || select.selectedIndex < 0) return null;
+    const option = select.options[select.selectedIndex];
+    return option ? parseRowLayout(option.dataset.espLayout) : null;
+}
+
+// Returns [{lane, slot, number}] where lane/slot are visual indices
+// (lane: row top->bottom or column left->right; slot: position within the lane).
+function computeLayoutNumbers(layout, startX, startY, serpentineDirection) {
+    const horizontal = serpentineDirection !== "vertical";
+    // The first lane visited and the direction of the first lane
+    const laneFromEnd = horizontal ? startY === "bottom" : startX === "right";
+    const slotFromEnd = horizontal ? startX === "right" : startY === "bottom";
+    const laneOrder = layout.map((_, i) => i);
+    if (laneFromEnd) laneOrder.reverse();
+
+    const cells = [];
+    let number = 1;
+    laneOrder.forEach((lane, visit) => {
+        const count = layout[lane];
+        const reversed = (visit % 2 === 0) ? slotFromEnd : !slotFromEnd;
+        for (let k = 0; k < count; k++) {
+            const slot = reversed ? count - 1 - k : k;
+            cells.push({ lane, slot, number: number++ });
+        }
+    });
+    return cells;
+}
+
+function drawLayoutGrid(mode, layout, startX, startY, serpentineDirection) {
+    startX = (startX == 1 || startX === "right") ? "right" : String(startX || "left").toLowerCase();
+    startY = String(startY || "top").toLowerCase();
+    serpentineDirection = (serpentineDirection == 1 || serpentineDirection === "vertical") ? "vertical" : "horizontal";
+
+    const container = document.getElementById(mode + '-canvas-container');
+    const cvs = document.getElementById(mode + '-responsive-canvas');
+    const ctx = cvs.getContext('2d');
+    const theme = localStorage.getItem('theme');
+    const lineWidth = 2;
+    const horizontal = serpentineDirection === "horizontal";
+    const maxCount = Math.max(...layout);
+    const lanes = layout.length;
+
+    const style = window.getComputedStyle(container);
+    const width = Math.max(container.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), 120);
+    // Cells: at least 40px on phones, compact on desktop so the box fits on screen
+    let unit = gridCellSize((width - lineWidth) / (horizontal ? maxCount : lanes), horizontal ? lanes : maxCount, 40);
+    const totalW = unit * (horizontal ? maxCount : lanes);
+    const totalH = unit * (horizontal ? lanes : maxCount);
+    cvs.width = totalW + lineWidth;
+    cvs.height = totalH + lineWidth;
+    container.style.overflowX = cvs.width > container.clientWidth + 1 ? 'auto' : '';
+
+    const numbered = computeLayoutNumbers(layout, startX, startY, serpentineDirection);
+    const half = lineWidth / 2;
+    layoutCells = numbered.map(c => {
+        const count = layout[c.lane];
+        let x, y, w, h;
+        if (horizontal) {
+            w = totalW / count; h = unit;
+            x = c.slot * w; y = c.lane * unit;
+        } else {
+            w = unit; h = totalH / count;
+            x = c.lane * unit; y = c.slot * h;
+        }
+        return { ...c, x: x + half, y: y + half, w, h };
+    });
+
+    ctx.clearRect(0, 0, cvs.width, cvs.height);
+    ctx.setLineDash([]);
+    ctx.lineWidth = lineWidth;
+
+    // Cell borders
+    ctx.strokeStyle = "#6c757d";
+    layoutCells.forEach(c => ctx.strokeRect(c.x, c.y, c.w, c.h));
+
+    // Wiring path in strip order
+    const ordered = [...layoutCells].sort((a, b) => a.number - b.number);
+    ctx.strokeStyle = "#0d6efd";
+    ctx.beginPath();
+    ordered.forEach((c, i) => {
+        const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+        if (i === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
+    });
+    ctx.stroke();
+
+    const minSide = Math.min(...layoutCells.map(c => Math.min(c.w, c.h)));
+    const dot = minSide / 15;
+    const marker = minSide / 8;
+    const total = layoutCells.length;
+    ctx.font = `${minSide / 5}px Arial`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    layoutCells.forEach(c => {
+        const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+        const isClicked = mode === "item" && clickedCells.includes(c.number);
+        ctx.beginPath();
+        if (c.number === 1 && !isClicked) {
+            ctx.arc(cx, cy, marker, 0, Math.PI * 2);
+            ctx.fillStyle = '#198754';
+        } else if (c.number === total && !isClicked) {
+            ctx.arc(cx, cy, marker, 0, Math.PI * 2);
+            ctx.fillStyle = '#dc3545';
+        } else {
+            ctx.arc(cx, cy, isClicked ? marker : dot, 0, Math.PI * 2);
+            ctx.fillStyle = isClicked ? '#003ef8' : '#ffc107';
+        }
+        ctx.fill();
+        ctx.fillStyle = theme === 'dark' ? 'white' : 'black';
+        ctx.fillText(String(c.number), cx + minSide / 5, cy - minSide / 5);
+    });
+}
+
+// Redraw the open LED grid when the window size changes (e.g. a phone is rotated)
+let gridResizeTimer = null;
+window.addEventListener('resize', () => {
+    clearTimeout(gridResizeTimer);
+    gridResizeTimer = setTimeout(() => {
+        if (document.getElementById('esp-modal').classList.contains('show')) {
+            drawGrid("esp");
+            return;
+        }
+        if (!document.getElementById('item-modal').classList.contains('show')) return;
+        const select = document.getElementById('item_esp_select');
+        const option = select.options[select.selectedIndex];
+        if (!option || !option.dataset.espRows) return;
+        let startX = option.dataset.espStartX.toLowerCase();
+        let serpentine = option.dataset.espSerpentine.toLowerCase();
+        if (startX == 1) startX = "right";
+        if (serpentine == 1) serpentine = "vertical";
+        const startY = option.dataset.espStartY.toLowerCase();
+        drawGrid("item", option.dataset.espRows, option.dataset.espColumns, startX, startY, serpentine);
+        // drawGrid only re-marks selected LEDs when editing; always keep them visible
+        redrawGrid(parseInt(option.dataset.espRows), parseInt(option.dataset.espColumns), "item", startX, startY, serpentine);
+    }, 150);
+});
