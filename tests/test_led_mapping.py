@@ -47,11 +47,63 @@ def test_locate_lights_selected_leds_with_global_colour(client, wled):
     assert wled.lit() == [(4, settings_colour[1:]), (5, settings_colour[1:])]
 
 
-def test_per_box_colours_cycle_over_leds(client, wled):
-    make_esp(locate_colors=['#00ff00', '#ff0000'])
-    item_id = make_item(position='[1, 2, 3]')
+def _set_colours(standby='#000000', front='#00ff00', back='#0000ff'):
+    db.update_settings({'brightness': 100, 'timeout': 5, 'lightMode': 'dark',
+                        'colors': [standby, front, back], 'language': 'en'})
+
+
+def test_front_and_back_items_use_their_global_colour(client, wled):
+    _set_colours(front='#00ff00', back='#0000ff')
+    make_esp()
+    front = make_item(position='[1, 2]', placement='front')
+    back = make_item(name='Back part', position='[3]', placement='back')
+    client.post(f'/api/items/{front}', data={'action': 'locate'})
+    assert wled.lit() == [(0, '00ff00'), (1, '00ff00')]
+    wled.calls.clear()
+    client.post(f'/api/items/{back}', data={'action': 'locate'})
+    assert wled.lit() == [(2, '0000ff')]
+
+
+def test_item_colour_overrides_front_back_colour(client, wled):
+    _set_colours(back='#0000ff')
+    make_esp()
+    item_id = make_item(position='[4]', placement='back', locate_color='#ff8800')
     client.post(f'/api/items/{item_id}', data={'action': 'locate'})
-    assert wled.lit() == [(0, '00ff00'), (1, 'ff0000'), (2, '00ff00')]
+    assert wled.lit() == [(3, 'ff8800')]
+
+
+def test_old_two_colour_settings_get_a_default_back_colour(client, wled):
+    db.update_settings({'brightness': 100, 'timeout': 5, 'lightMode': 'dark',
+                        'colors': ['#000000', '#00ff00'], 'language': 'en'})
+    assert db.read_settings()['colors'] == ['#000000', '#00ff00', db.DEFAULT_BACK_COLOR]
+    make_esp()
+    item_id = make_item(position='[1]', placement='back')
+    client.post(f'/api/items/{item_id}', data={'action': 'locate'})
+    assert wled.lit() == [(0, db.DEFAULT_BACK_COLOR[1:])]
+
+
+def test_test_lights_uses_requested_placement_and_colour(client, wled):
+    _set_colours(back='#0000ff')
+    make_esp()
+    assert client.post('/test_lights?placement=back', json={'10.0.0.5': [2]}).status_code == 200
+    assert wled.lit() == [(1, '0000ff')]
+    wled.calls.clear()
+    app_module.app.previous_positions = []  # same LEDs twice would toggle them off
+    assert client.post('/test_lights?color=%23123456', json={'10.0.0.5': [2]}).status_code == 200
+    assert wled.lit() == [(1, '123456')]
+    assert client.post('/test_lights?placement=side', json={'10.0.0.5': [2]}).status_code == 400
+
+
+def test_item_api_validates_placement_and_colour(client):
+    make_esp()
+    base = {'name': 'Cap', 'link': '', 'image': '', 'position': '[1]', 'quantity': 1, 'ip': '10.0.0.5', 'tags': '[]'}
+    assert client.post('/api/items', json={**base, 'placement': 'middle'}).status_code == 400
+    assert client.post('/api/items', json={**base, 'locate_color': 'red'}).status_code == 400
+    created = client.post('/api/items', json={**base, 'placement': 'back', 'locate_color': '#ABCDEF'}).get_json()
+    item = db.get_item(created['id'])
+    assert (item['placement'], item['locate_color']) == ('back', '#abcdef')
+    created = client.post('/api/items', json=base).get_json()
+    assert db.get_item(created['id'])['placement'] == 'front'
 
 
 def test_out_of_stock_item_is_shown_red(client, wled):

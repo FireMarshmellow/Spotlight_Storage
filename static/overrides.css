@@ -12,44 +12,157 @@
     padding: 0.5rem;
 }
 
+/* ---------------------------------------------------------------------------
+   Layout: fixed navbar, page content, responsive pieces
+   --------------------------------------------------------------------------- */
+.page-content {
+    padding-top: 4.5rem;
+    padding-bottom: 2rem;
+}
 
+.nav-search {
+    min-width: 12rem;
+    max-width: 28rem;
+}
+.nav-search input {
+    padding-right: 2.25rem;
+    text-overflow: ellipsis;
+}
+.nav-search-icon {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    opacity: .6;
+}
 
-/* Responsive adjustments */
-@media (max-width: 1400px) {
-    .icon-n4px{
-        width: 0.75rem;
-        height: 0.75rem;
+/* Box tabs scroll sideways instead of wrapping into several lines */
+.esp-tabs {
+    scrollbar-width: thin;
+}
+.esp-tabs .nav-link {
+    white-space: nowrap;
+}
+
+/* LED grid in the item / WLED modals: scroll sideways for wide boxes */
+.canvas-container {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+.canvas-container canvas {
+    display: block;
+    touch-action: manipulation; /* no double-tap zoom delay when picking LEDs */
+}
+.canvas-container.is-invalid {
+    outline: 2px solid var(--bs-form-invalid-border-color);
+    outline-offset: 2px;
+    border-radius: var(--bs-border-radius-sm);
+}
+.canvas-container.is-invalid ~ .invalid-feedback {
+    display: block;
+}
+
+/* Required fields: red asterisk after the label text (survives translations) */
+label.required::after,
+span.required::after {
+    content: " *";
+    color: var(--bs-danger);
+}
+/* Bootstrap's floating labels use ::after for a background patch once the
+   field is focused/filled; inputs don't need that patch, so keep the asterisk */
+.form-floating > .form-control ~ label.required::after,
+.form-floating > .form-control:focus ~ label.required::after,
+.form-floating > .form-control:not(:placeholder-shown) ~ label.required::after,
+.form-floating > .form-select ~ label.required::after {
+    content: " *";
+    position: static;
+    inset: auto;
+    height: auto;
+    z-index: auto;
+    background: none;
+    color: var(--bs-danger);
+}
+
+/* Colour pickers in the settings panel */
+.color-settings {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem 1.25rem;
+}
+.color-setting {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    margin: 0;
+    cursor: pointer;
+}
+
+/* Front/back badge on item cards */
+.placement-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    font-size: .75rem;
+    padding: .1rem .5rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 99px;
+    color: var(--bs-secondary-color);
+    white-space: nowrap;
+}
+.placement-dot {
+    width: .7rem;
+    height: .7rem;
+    border-radius: 50%;
+    border: 1px solid rgba(0, 0, 0, .25);
+    flex-shrink: 0;
+}
+
+.inventur-img {
+    max-height: 15rem;
+    max-width: 100%;
+    width: auto;
+    object-fit: contain;
+}
+
+/* Item cards: images never overflow a narrow (phone) card */
+.item-card .card-title {
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+}
+.item-card .dynamic-img {
+    max-width: 100%;
+}
+
+@media (max-width: 575.98px) {
+    .nav-search {
+        max-width: none;
+    }
+    .item-card .card-body {
+        padding: .5rem !important;
+    }
+    .item-card .dynamic-img {
+        max-height: 8rem;
+    }
+    .or-text {
+        padding-top: 0 !important;
     }
 }
 
-@media (max-width: 992px) {
-
-    .icon-n4px{
-        width: 0.5rem;
-        height: 0.5rem;
-    }
-}
-
-@media (max-width: 768px) {
-
-    .icon-n4px{
-        width: 0.5rem;
-        height: 0.5rem;
-    }
+/* Touch screens: comfortable tap targets */
+@media (pointer: coarse) {
     .btn {
-        padding: 0.4rem;
+        min-height: 2.5rem;
+        min-width: 2.5rem;
     }
-}
-
-@media (max-width: 576px) {
-
-
-    .icon-n4px{
-        width: 0.4rem;
-        height: 0.4rem;
+    .dropdown-item {
+        padding-top: .6rem;
+        padding-bottom: .6rem;
     }
-    .btn {
-        padding: 0.3rem;
+    .form-control-color {
+        width: 3rem;
+        height: 2.5rem;
     }
 }
 
@@ -112,7 +225,7 @@
 }
 
 .or-text {
-    padding-top: 29px;
+    padding-bottom: .4rem;
 }
 label {
     margin-bottom: 5px;

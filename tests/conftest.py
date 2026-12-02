@@ -89,8 +89,9 @@ def make_esp(name='Box', ip='10.0.0.5', rows=9, cols=5, start_top='Top', start_l
 
 
 def make_item(name='Resistor 10k', position='[1]', quantity=5, ip='10.0.0.5', tags='[]',
-              article_number='', storage_location='', link='', image=''):
+              article_number='', storage_location='', link='', image='', placement='front', locate_color=''):
     return db.write_item({
         'name': name, 'link': link, 'image': image, 'position': position, 'quantity': quantity,
         'ip': ip, 'tags': tags, 'article_number': article_number, 'storage_location': storage_location,
+        'placement': placement, 'locate_color': locate_color,
     })

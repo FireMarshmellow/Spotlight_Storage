@@ -4,11 +4,132 @@ let isEditingItem = false;
 let isCopyingItem = false;
 let editingItemId = null; // Track the ID of the item being edited
 let editingItemIP = null; // Track the IP of the item being edited
+let editingStorageLocation = ""; // Kept when editing: no longer edited in the form, but still used by search/API
+
+// Current translation (set by translation.js); t() falls back to English text
+window.i18n = window.i18n || {};
+function t(key, fallback) {
+    return (window.i18n && window.i18n[key]) || fallback;
+}
+
+// Tooltips stick after a tap on touch screens, so only use them with a mouse
+function canHover() {
+    return window.matchMedia('(hover: hover)').matches;
+}
+
+// ---------------------------------------------------------------------------
+// Front / back placement and LED colour
+// ---------------------------------------------------------------------------
+function defaultLocateColor(placement) {
+    const input = document.getElementById(placement === 'back' ? 'color-back' : 'color-front');
+    return (input && input.value) || (placement === 'back' ? '#ff00ff' : '#00ffff');
+}
+
+function itemLocateColor(item) {
+    return item.locate_color || defaultLocateColor(item.placement);
+}
+
+// Picker shows the colour the item will light up in; editable only with "Own LED colour" on
+function syncItemColorPicker() {
+    const custom = document.getElementById('item_custom_color').checked;
+    const picker = document.getElementById('item_locate_color');
+    picker.disabled = !custom;
+    if (!custom) picker.value = defaultLocateColor(document.getElementById('item_placement').value);
+}
+
+// Card badges follow the settings colours unless the item has its own colour
+function refreshPlacementDots() {
+    document.querySelectorAll('.placement-dot[data-placement]').forEach(dot => {
+        if (!dot.dataset.ownColor) dot.style.backgroundColor = defaultLocateColor(dot.dataset.placement);
+    });
+}
+
+document.getElementById('item_placement').addEventListener('change', syncItemColorPicker);
+document.getElementById('item_custom_color').addEventListener('change', syncItemColorPicker);
+
+// Fill the item modal for editing / copying an item
+function fillItemForm(item) {
+    document.getElementById("item_name").value = item.name;
+    document.getElementById("item_url").value = item.link || "";
+    document.getElementById("item_image").value = item.image || "";
+    document.getElementById("item_quantity").value = item.quantity ?? 0;
+    document.getElementById("item_article_number").value = item.article_number || "";
+    document.getElementById("item_placement").value = item.placement === 'back' ? 'back' : 'front';
+    document.getElementById("item_custom_color").checked = !!item.locate_color;
+    if (item.locate_color) document.getElementById("item_locate_color").value = item.locate_color;
+    syncItemColorPicker();
+    editingStorageLocation = item.storage_location || "";
+}
+
+// ---------------------------------------------------------------------------
+// Form validation: required/invalid fields get a red outline and a message
+// ---------------------------------------------------------------------------
+function markInvalid(element, invalid) {
+    element.classList.toggle('is-invalid', invalid);
+    return invalid;
+}
+
+function showFormErrors(alertId, listId, firstInvalid) {
+    const alert = document.getElementById(alertId);
+    document.getElementById(listId).textContent = t('validation_fix_fields', 'Please fix the highlighted fields.');
+    alert.classList.remove('d-none');
+    if (firstInvalid) {
+        firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (typeof firstInvalid.focus === 'function' && firstInvalid.tagName !== 'DIV') firstInvalid.focus({ preventScroll: true });
+    }
+}
+
+function clearFormErrors(modal) {
+    modal.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+    modal.querySelectorAll('.alert-danger').forEach(el => el.classList.add('d-none'));
+}
+
+function validateItemForm() {
+    const invalid = [];
+    const check = (element, bad) => { if (markInvalid(element, bad)) invalid.push(element); };
+
+    const name = document.getElementById('item_name');
+    check(name, name.value.trim() === '');
+
+    const url = document.getElementById('item_url');
+    check(url, url.value.trim() !== '' && !/^https?:\/\/\S+$/i.test(url.value.trim()));
+
+    const quantity = document.getElementById('item_quantity');
+    if (quantity.value.trim() === '') quantity.value = '0';
+    check(quantity, !/^\d+$/.test(quantity.value.trim()));
+
+    const esp = document.getElementById('item_esp_select');
+    check(esp, esp.disabled || esp.selectedIndex < 0 || !esp.options[esp.selectedIndex].dataset.espIp);
+
+    check(document.getElementById('item-canvas-container'), clickedCells.length === 0);
+
+    if (invalid.length) {
+        showFormErrors('item-error-alert', 'item-error-list', invalid[0]);
+        return false;
+    }
+    document.getElementById('item-error-alert').classList.add('d-none');
+    return true;
+}
+
+// Fixing a field clears its red outline right away
+['item-modal', 'esp-modal'].forEach(id => {
+    const modal = document.getElementById(id);
+    const clear = (event) => {
+        if (event.target.classList && event.target.classList.contains('is-invalid')) event.target.classList.remove('is-invalid');
+    };
+    modal.addEventListener('input', clear);
+    modal.addEventListener('change', clear);
+    modal.addEventListener('hidden.bs.modal', () => clearFormErrors(modal));
+});
 
 
 // Async function to handle the addition or editing of an item
 async function addItem(event) {
     event.preventDefault();
+
+    // Validate before uploading anything
+    submitLights();
+    if (!validateItemForm()) return;
 
     const imageUrl = document.getElementById("item_image").value.trim();
     const imageFileInput = document.getElementById("item_image_upload");
@@ -29,77 +150,63 @@ async function addItem(event) {
         document.getElementById("item_image").value = imageUrl;
     }
 
-    // Submit lights and tags information
-    submitLights();
+    // Submit tags information
     SubmitTags();
 
-    // Gather item information from the form
-    const name = document.getElementById("item_name").value;
-    const link = document.getElementById("item_url").value || "";
-    const image = document.getElementById("item_image").value.replace(window.location.href, "");
-    let position = localStorage.getItem('led_positions');
-    let quantity = document.getElementById("item_quantity").value;
-    const tags = localStorage.getItem('item_tags');
-    const article_number = document.getElementById("item_article_number").value.trim();
-    const storage_location = document.getElementById("item_storage_location").value.trim();
     const selectedEspOption = selectEspDropdown.options[selectEspDropdown.selectedIndex];
-
-    // Check if there are any empty fields
-    if (handleEmptyFields('item')) return; // Exit if any fields are empty
-
-
-    // Retrieve the IP address of the selected ESP device
-    const ip = selectedEspOption.dataset.espIp;
+    const customColor = document.getElementById("item_custom_color").checked;
 
     // Create the item object with gathered information
     const item = {
-        name,
-        link,
-        image,
-        position,
-        quantity,
-        ip,
-        tags,
-        article_number,
-        storage_location,
+        name: document.getElementById("item_name").value.trim(),
+        link: document.getElementById("item_url").value.trim(),
+        image: document.getElementById("item_image").value.replace(window.location.href, ""),
+        position: localStorage.getItem('led_positions'),
+        quantity: parseInt(document.getElementById("item_quantity").value, 10) || 0,
+        ip: selectedEspOption.dataset.espIp,
+        tags: localStorage.getItem('item_tags'),
+        article_number: document.getElementById("item_article_number").value.trim(),
+        storage_location: isEditingItem || isCopyingItem ? editingStorageLocation : "",
+        placement: document.getElementById("item_placement").value,
+        locate_color: customColor ? document.getElementById("item_locate_color").value : "",
     };
 
-    // Check if editing an existing item or adding a new one
-    if (isEditingItem) {
-        // Update existing item via PUT request
-        fetch(`/api/items/${editingItemId}`, {
-            method: "PUT",
+    const editing = isEditingItem;
+    const itemId = editingItemId;
+    let response, data;
+    try {
+        response = await fetch(editing ? `/api/items/${itemId}` : "/api/items", {
+            method: editing ? "PUT" : "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(item),
-        })
-            .then((response) => response.json())
-            .then((data) => {
-                // Update the displayed item in the UI
-                item.id = data.id;
-                const col = document.getElementById('items-container-grid').querySelector(`div[data-id="${editingItemId}"]`);
-                const updatedCol = createItem(item);
-                document.getElementById('items-container-grid').replaceChild(updatedCol, col);
-                lucide.createIcons();
-                fetchDataAndLoadTags();
-            })
-            .catch((error) => console.error(error));
-    } else {
-        // Add a new item via POST request
-        fetch("/api/items", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(item),
-        })
-            .then((response) => response.json())
-            .then((data) => {
-                // Create and append the new item to the UI
-                const col = createItem(data);
-                document.getElementById('items-container-grid').appendChild(col);
-                lucide.createIcons();
-                fetchDataAndLoadTags();
-            })
-            .catch((error) => console.error(error));
+        });
+        data = await response.json();
+    } catch (error) {
+        console.error(error);
+        showAlert('item-error-alert', escapeHtml(String(error)), 'item');
+        return;
     }
+    if (!response.ok) {
+        // Keep the modal open so nothing typed is lost
+        showAlert('item-error-alert', escapeHtml(data.error || `Error ${response.status}`), 'item');
+        return;
+    }
+
+    const grid = document.getElementById('items-container-grid');
+    if (editing) {
+        item.id = itemId;
+        const index = fetchedItems.findIndex(i => i.id === itemId);
+        if (index !== -1) fetchedItems[index] = { ...fetchedItems[index], ...item };
+        const col = grid.querySelector(`div[data-id="${itemId}"]`);
+        const updatedCol = createItem(item);
+        if (col) grid.replaceChild(updatedCol, col); else grid.appendChild(updatedCol);
+    } else {
+        fetchedItems.push(data);
+        grid.appendChild(createItem(data));
+    }
+    lucide.createIcons();
+    initialiseTooltips();
+    fetchDataAndLoadTags();
 
     // Reset editing flag, remove local storage, and reset the modal
     isEditingItem = false;
@@ -179,7 +286,6 @@ document.getElementById('item_esp_select').addEventListener('change', function (
 });
 
 document.getElementById("save-item-button").addEventListener("click", addItem);
-document.getElementById("cropAndSaveBtn").addEventListener("click", addItem);
 function loadItems() {
     fetch("/api/items")
         .then((response) => response.json())
@@ -197,7 +303,7 @@ function loadItems() {
 function createItem(item) {
     // Create a new column element with Bootstrap classes
     const col = document.createElement('div');
-    col.classList.add('col-8', 'col-sm-5', 'col-md-4', 'col-lg-2', 'mb-1');
+    col.classList.add('col-6', 'col-sm-4', 'col-md-3', 'col-xl-2');
     // Set dataset attributes to store item information
     item.id = parseInt(item.id, 10);
     col.dataset.id = item.id;
@@ -219,10 +325,18 @@ function createItem(item) {
     const safeImage = escapeHtml(safeUrl(item.image));
     const safeLink = escapeHtml(safeUrl(item.link));
     const metaHtml = metaParts.length ? `<div class="small text-muted mb-2 d-flex flex-wrap gap-2 item-meta">${metaParts.join('')}</div>` : '';
+    const placement = item.placement === 'back' ? 'back' : 'front';
+    const ownColor = /^#[0-9a-fA-F]{6}$/.test(item.locate_color || '') ? item.locate_color : '';
+    const placementLabel = placement === 'back' ? t('placement_back', 'Back') : t('placement_front', 'Front');
+    const placementHtml = `<div class="mb-2"><span class="placement-badge" title="${escapeHtml(t('item_placement_label', 'Position in drawer'))}">
+            <span class="placement-dot" data-placement="${placement}" ${ownColor ? 'data-own-color="1"' : ''}
+                  style="background-color: ${ownColor || defaultLocateColor(placement)}"></span>
+            <span data-i18n="placement_${placement}">${escapeHtml(placementLabel)}</span>
+        </span></div>`;
 
     // Set inner HTML for the created column
     col.innerHTML = `
-    <div class="card overflow-hidden position-relative">
+    <div class="card overflow-hidden position-relative h-100 w-100 item-card">
         <!-- Image container with tooltip -->
         <div class="overflow-hidden d-flex justify-content-center">
             <img src="${safeImage}" class="card-img-top dynamic-img" alt="${safeName}">
@@ -235,6 +349,7 @@ function createItem(item) {
                 <h5 id="link-btn-${item.id}" class="card-title" data-bs-toggle="tooltip" title="Shop for more">${safeName}</h5>
             </a>
             ${metaHtml}
+            ${placementHtml}
 
             <!-- Buttons for locating, editing, and dropdown menu -->
             <div class="d-flex justify-content-between align-items-center mb-2">
@@ -270,11 +385,6 @@ function createItem(item) {
             </div>
         </div>
     </div>`;
-    // vanilla JS
-    var msnry = new Masonry( '.grid', {
-        columnWidth: 200,
-        itemSelector: '.grid-item'
-    });
     // Add event listeners for quantity change, locating, deleting, and editing
     col.querySelector('.minus-btn').addEventListener('click', () => {
         handleQuantityChange(item, -1); // Decrease quantity by 1
@@ -324,12 +434,7 @@ function createItem(item) {
         isCopyingItem = true;
         removeLocalStorage();
         $("#item-modal").modal("show");
-        document.getElementById("item_name").value = item.name;
-        document.getElementById("item_url").value = item.link;
-        document.getElementById("item_image").value = item.image;
-        document.getElementById("item_quantity").value = item.quantity;
-        document.getElementById("item_article_number").value = item.article_number || "";
-        document.getElementById("item_storage_location").value = item.storage_location || "";
+        fillItemForm(item);
         // Set LED positions for editing
         localStorage.setItem('led_positions', JSON.stringify(item.position))
         clickedCells = JSON.parse(localStorage.getItem('led_positions'));
@@ -407,12 +512,7 @@ function createItem(item) {
         isEditingItem = true;
         removeLocalStorage();
         $("#item-modal").modal("show");
-        document.getElementById("item_name").value = item.name;
-        document.getElementById("item_url").value = item.link;
-        document.getElementById("item_image").value = item.image;
-        document.getElementById("item_quantity").value = item.quantity;
-        document.getElementById("item_article_number").value = item.article_number || "";
-        document.getElementById("item_storage_location").value = item.storage_location || "";
+        fillItemForm(item);
 
         // Set LED positions for editing
         localStorage.setItem('led_positions', JSON.stringify(item.position))
@@ -503,9 +603,11 @@ function findIndexByIP(ip) {
 
 
 function initialiseTooltips() {
-    const tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
-    tooltipTriggerList.map(function (tooltipTriggerEl) {
-        return new bootstrap.Tooltip(tooltipTriggerEl);
+    if (!canHover()) return;
+    document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
+        const tooltip = bootstrap.Tooltip.getOrCreateInstance(el);
+        // Pick up translated titles
+        if (el.getAttribute('title')) tooltip.setContent({ '.tooltip-inner': el.getAttribute('title') });
     });
 }
 
@@ -513,11 +615,15 @@ function resetModal() {
     document.getElementById("item_name").value = "";
     document.getElementById("item_url").value = "";
     document.getElementById("item_image").value = "";
-    document.getElementById("item_quantity").value = "";
+    document.getElementById("item_quantity").value = "0";
     document.getElementById("item_article_number").value = "";
-    document.getElementById("item_storage_location").value = "";
+    document.getElementById("item_placement").value = "front";
+    document.getElementById("item_custom_color").checked = false;
+    syncItemColorPicker();
+    editingStorageLocation = "";
     document.getElementById("item_image_upload").value = "";
     document.getElementById("item_tags").value = "";
+    clearFormErrors(document.getElementById('item-modal'));
     removeLocalStorage();
     clearAll();
     const new_item_modal = document.querySelector('#item-modal');
@@ -614,52 +720,39 @@ const showAlert = (alertId, message, formType) => {
 };
 
 
-const handleEmptyFields = (formType) => {
-    let emptyFields = [];
-    let alertId = '';
+// WLED node form. Returns false (and highlights the fields) when something is wrong.
+function validateEspForm() {
+    const invalid = [];
+    const check = (element, bad) => { if (markInvalid(element, bad)) invalid.push(element); };
 
-    if (formType === 'esp') {
-        const name = document.getElementById('esp_name').value;
-        const esp_ip = document.getElementById('esp_ip').value;
+    const name = document.getElementById('esp_name');
+    check(name, name.value.trim() === '');
 
-        if (name.trim() === '') {
-            emptyFields.push('Name');
-        }
-        if (esp_ip.trim() === '') {
-            emptyFields.push('IP Address');
-        }
+    // IPv4 address or a host name such as wled-box.local (same rule as the server)
+    const ip = document.getElementById('esp_ip');
+    const value = ip.value.trim();
+    const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.test(value) && value.split('.').every(o => parseInt(o, 10) <= 255);
+    const host = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/i.test(value) && !/^[\d.]+$/.test(value);
+    check(ip, !(ipv4 || host));
 
-        alertId ='esp-error-alert';
-    } else if (formType === 'item') {
-        const itemName = document.getElementById('item_name').value;
-        const itemUrl = document.getElementById('item_url').value;
-        const itemQuantity = document.getElementById('item_quantity').value;
-        let position = localStorage.getItem('led_positions');
+    const layoutInput = document.getElementById('esp_row_layout');
+    const layoutText = layoutInput.value.trim();
+    check(layoutInput, layoutText !== '' && !parseRowLayout(layoutText));
 
-        if (itemName.trim() === '') {
-            emptyFields.push('Item Name');
-        }
-        if (itemUrl.trim() === '') {
-            emptyFields.push('Item URL');
-        }
-        if (itemQuantity.trim() === '') {
-            emptyFields.push('Item Quantity');
-        }
-        if (position === "[]") {
-            emptyFields.push("LED Positions");
-        }
-
-        alertId = 'item-error-alert';
+    if (layoutText === '') {
+        ['esp_rows', 'esp_columns'].forEach(id => {
+            const input = document.getElementById(id);
+            check(input, !/^\d+$/.test(input.value.trim()) || parseInt(input.value, 10) < 1);
+        });
     }
 
-    if (emptyFields.length > 0) {
-        const message = "The following fields are empty:<br>" + emptyFields.map(field => `<li>${field}</li>`).join('');
-        showAlert(alertId, message, formType);
-        return true;
+    if (invalid.length) {
+        showFormErrors('esp-error-alert', 'error-list', invalid[0]);
+        return false;
     }
-
-    return false;
-};
+    document.getElementById('esp-error-alert').classList.add('d-none');
+    return true;
+}
 
 
 

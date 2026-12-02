@@ -29,9 +29,11 @@ function addSettings(event) {
     //event.preventDefault();
     const brightness = document.getElementById("settings_brightness").value;
     const timeout = document.getElementById("settings_timeout").value;
+    // [standby, front, back]
     const colors = [
-        document.getElementById("color-standby").value.toString(),
-        document.getElementById("color-locate").value.toString()
+        document.getElementById("color-standby").value,
+        document.getElementById("color-front").value,
+        document.getElementById("color-back").value
     ];
     let lightMode;
     if (lightMode === undefined) {
@@ -67,8 +69,11 @@ function loadSettings() {
             // Ensure colors is an array and update the color inputs
 
             const colors = Array.isArray(settings.colors) ? settings.colors : JSON.parse(settings.colors);
-            document.getElementById("color-standby").value = colors[0];
-            document.getElementById("color-locate").value = colors[1];
+            if (colors[0]) document.getElementById("color-standby").value = colors[0];
+            if (colors[1]) document.getElementById("color-front").value = colors[1];
+            if (colors[2]) document.getElementById("color-back").value = colors[2];
+            refreshPlacementDots();
+            syncItemColorPicker();
             lightMode = settings.lightMode;
             language = settings.language;
             loadAvailableLanguages();
@@ -111,23 +116,13 @@ scrollToTop.forEach(function (scrollToTop) {
     });
 });
 
-// colorPicker.js
-
-function updateColor(inputId, spanId) {
-    const input = document.getElementById(inputId);
-    const span = document.getElementById(spanId);
-    const color = input.value;
-    console.log(color);
-    span.textContent = color;
-    input.style.color = color;
-    addSettings();
-}
-
-document.getElementById("color-standby").addEventListener('change', function () {
-    updateColor('color-standby', 'picked-color-standby')
-});
-document.getElementById("color-locate").addEventListener('change', function () {
-    updateColor('color-locate', 'picked-color-locate')
+// Colour pickers: save, and update the card badges / item modal preview
+['color-standby', 'color-front', 'color-back'].forEach(id => {
+    document.getElementById(id).addEventListener('change', () => {
+        addSettings();
+        refreshPlacementDots();
+        syncItemColorPicker();
+    });
 });
 
 
@@ -224,10 +219,7 @@ document.getElementById("inventur").addEventListener("click", function () {
 
         $("#item-modal").modal("show");
         confirmationModal.hide();
-        document.getElementById("item_name").value = currentItem.name;
-        document.getElementById("item_url").value = currentItem.link;
-        document.getElementById("item_image").value = currentItem.image;
-        document.getElementById("item_quantity").value = currentItem.quantity;
+        fillItemForm(currentItem);
 
         // Set LED positions for editing
         localStorage.setItem('led_positions', JSON.stringify(currentItem.position))

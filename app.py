@@ -23,7 +23,8 @@ app.brightness = 1
 app.delSegments = ""
 app.timeout = 5
 app.standbyColor = "#00ff00"
-app.locateColor = "#00ff00"
+app.frontColor = db.DEFAULT_FRONT_COLOR  # locate colour for items at the front of a drawer
+app.backColor = db.DEFAULT_BACK_COLOR    # ... and for items at the back
 app.config['UPLOAD_FOLDER'] = './images'
 app.previous_positions = []
 app.request_amount = 0
@@ -143,11 +144,12 @@ def set_global_settings():
         app.brightness = settings['brightness'] / 100
         app.timeout = settings['timeout']
 
+        # colors = [standby, front, back]; older databases only have [standby, front]
         colors = settings.get('colors')
-        # Assign colors
         if isinstance(colors, list) and len(colors) >= 2:
             app.standbyColor = colors[0]
-            app.locateColor = colors[1]
+            app.frontColor = colors[1]
+            app.backColor = colors[2] if len(colors) >= 3 else db.DEFAULT_BACK_COLOR
 
 
 @app.route('/api/settings', methods=['GET', 'POST'])
@@ -164,8 +166,10 @@ def settings():
             data['timeout'] = min(max(int(data.get('timeout', 5)), 0), 3600)
         except (TypeError, ValueError):
             return jsonify({'error': 'brightness and timeout must be numbers'}), 400
-        if not isinstance(data.get('colors'), list) or not all(db.parse_colors([c]) for c in data['colors']):
-            return jsonify({'error': 'colors must be a list of #rrggbb values'}), 400
+        colors = data.get('colors')
+        if not isinstance(colors, list) or not 2 <= len(colors) <= 3 or not all(db.normalize_hex(c) for c in colors):
+            return jsonify({'error': 'colors must be [standby, front, back] as #rrggbb values'}), 400
+        data['colors'] = [db.normalize_hex(c) for c in colors]
         data.setdefault('lightMode', 'light')
         data.setdefault('language', 'en')
         db.update_settings(data)  # Update settings in the database
@@ -286,6 +290,12 @@ def validate_item_payload(item):
         return 'link must be an http(s) URL'
     if not security.is_safe_image_ref(item.get('image')):
         return 'image must be an http(s) URL or an uploaded image path'
+    if item.get('placement') not in (None, '', 'front', 'back'):
+        return "placement must be 'front' or 'back'"
+    if item.get('locate_color') and not db.normalize_hex(item['locate_color']):
+        return 'locate_color must be empty (use the front/back colour) or a #rrggbb value'
+    item['placement'] = db.normalize_placement(item.get('placement'))
+    item['locate_color'] = db.normalize_hex(item.get('locate_color'))
     return _validate_quantity(item)
 
 
@@ -427,10 +437,12 @@ def locate_item(item, background=True):
     ip, esp = resolve_esp(item)
     if esp is None:
         return 'No ESP configured for this item. Edit the item and select an ESP.'
+    args = (item['position'], ip, esp, item['quantity'], False,
+            item.get('placement') or 'front', item.get('locate_color') or '')
     if not background:
-        light(item['position'], ip, esp, item['quantity'])
+        light(*args)
         return None
-    if not submit_locate(light, item['position'], ip, esp, item['quantity']):
+    if not submit_locate(light, *args):
         return LOCATE_BUSY
     return None
 
@@ -450,6 +462,8 @@ def item_to_api(item):
         'article_number': item.get('article_number') or '',
         'storage_location': item.get('storage_location') or '',
         'box': esp['name'] if esp else None,
+        'placement': item.get('placement') or 'front',
+        'locate_color': item.get('locate_color') or '',
         'link': item.get('link') or '',
     }
 
@@ -631,12 +645,9 @@ def set_leds(led_indices, color, off_color, ip, testing=False):
             "seg": {"i": []}
         }
 
-        # Light up the current LEDs with the desired color. `color` may be a
-        # list (per-box mark colours): LEDs are coloured in strip order,
-        # cycling through the list, e.g. front of drawer green, back red.
-        colors = color if isinstance(color, (list, tuple)) and color else [color]
-        for n, i in enumerate(led_indices_new):
-            on_payload["seg"]["i"].extend([i, colors[n % len(colors)][1:]])
+        # Light up the current LEDs with the desired color
+        for i in led_indices_new:
+            on_payload["seg"]["i"].extend([i, color[1:]])
 
         # Send the API request to set the colors of the LEDs
         send_request(ip, on_payload)
@@ -665,13 +676,16 @@ def set_leds(led_indices, color, off_color, ip, testing=False):
     app.delSegments = off_payload
 
 
-def light(positions, ip, esp, quantity=1, testing=False):
+def locate_color_for(placement='front', color=''):
+    """An item's own colour, else the global colour for its front/back placement."""
+    return db.normalize_hex(color) or (app.backColor if placement == 'back' else app.frontColor)
+
+
+def light(positions, ip, esp, quantity=1, testing=False, placement='front', color=''):
     # Set global settings
     set_global_settings()
     positions_list = position_optimization(sorted(json.loads(positions)), esp)
-    # Per-box mark colours override the global locate colour
-    locate_colors = db.parse_colors(esp.get('locate_colors')) if esp else []
-    locate_color = locate_colors or app.locateColor
+    locate_color = locate_color_for(placement, color)
     if testing:
         set_leds(positions_list, locate_color, app.standbyColor, ip, testing)
     elif int(quantity) <= 0:
@@ -699,6 +713,12 @@ def test_lights():
     lights_list = request.get_json(silent=True)
     if not isinstance(lights_list, dict) or not lights_list:
         return {'error': 'Expected {"<esp ip>": [led numbers]}'}, 400
+    # Optional ?placement=front|back&color=%23rrggbb, so the item modal tests
+    # with the colour the item will really use
+    placement = request.args.get('placement', 'front')
+    color = request.args.get('color', '')
+    if placement not in ('front', 'back') or (color and not db.normalize_hex(color)):
+        return {'error': "placement must be front/back and color a #rrggbb value"}, 400
     jobs = []
     for ip, positions in lights_list.items():
         # Validate positions list
@@ -711,7 +731,7 @@ def test_lights():
             return {'error': f'Unknown ESP {ip!r}'}, 404
         jobs.append((json.dumps(positions), esp['esp_ip'], esp))
     for positions_json, ip, esp in jobs:
-        if not submit_locate(light, positions_json, ip, esp, 1, True):
+        if not submit_locate(light, positions_json, ip, esp, 1, True, placement, color):
             return {'error': LOCATE_BUSY}, 429
     return {'status': 'Lights controlled'}
 

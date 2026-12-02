@@ -9,6 +9,11 @@ from collections import Counter
 # Define the path for the combined database
 COMBINED_DATABASE = 'data/combined_data.db'
 
+# Locate colours: settings.colors = [standby, front, back]
+DEFAULT_STANDBY_COLOR = '#ffff00'
+DEFAULT_FRONT_COLOR = '#00ffff'
+DEFAULT_BACK_COLOR = '#ff00ff'
+
 
 def create_combined_db():
     # Ensure the 'data' directory exists
@@ -81,6 +86,13 @@ def create_combined_db():
         if column not in item_columns:
             cursor.execute(f"ALTER TABLE items ADD COLUMN {column} TEXT DEFAULT ''")
             conn_combined.commit()
+    # Items: front/back of the drawer, and an optional own locate colour
+    if 'placement' not in item_columns:
+        cursor.execute("ALTER TABLE items ADD COLUMN placement TEXT DEFAULT 'front'")
+        conn_combined.commit()
+    if 'locate_color' not in item_columns:
+        cursor.execute("ALTER TABLE items ADD COLUMN locate_color TEXT DEFAULT ''")
+        conn_combined.commit()
 
     # ESP: optional uneven drawer layout and per-box locate colours
     cursor.execute("PRAGMA table_info(esp)")
@@ -105,10 +117,11 @@ def write_item(item):
     conn = create_combined_db()
     cursor = conn.cursor()
     cursor.execute(
-        'INSERT INTO items (name, link, image, position, quantity, ip, tags, article_number, storage_location) '
-        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO items (name, link, image, position, quantity, ip, tags, article_number, storage_location, '
+        'placement, locate_color) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [item['name'], item['link'], item['image'], item['position'], item['quantity'], item['ip'],
-         item['tags'], item.get('article_number', '') or '', item.get('storage_location', '') or ''])
+         item['tags'], item.get('article_number', '') or '', item.get('storage_location', '') or '',
+         normalize_placement(item.get('placement')), normalize_hex(item.get('locate_color'))])
     lastId = cursor.lastrowid
     conn.commit()
     conn.close()
@@ -137,9 +150,10 @@ def update_item(id, data):
 
         conn.execute(
             'UPDATE items SET name = ?, link = ?, image = ?, position = ?, quantity = ?, ip = ?, tags = ?, '
-            'article_number = ?, storage_location = ? WHERE id = ?',
+            'article_number = ?, storage_location = ?, placement = ?, locate_color = ? WHERE id = ?',
             [data['name'], data['link'], data['image'], data['position'], data['quantity'], data['ip'], data['tags'],
-             data.get('article_number', '') or '', data.get('storage_location', '') or '', id])
+             data.get('article_number', '') or '', data.get('storage_location', '') or '',
+             normalize_placement(data.get('placement')), normalize_hex(data.get('locate_color')), id])
         conn.commit()
     except sqlite3.Error as e:
         conn.rollback()
@@ -220,6 +234,21 @@ def normalize_colors(value):
 def parse_colors(value):
     normalized = normalize_colors(value)
     return json.loads(normalized) if normalized else []
+
+
+def normalize_hex(value):
+    """Return a lowercase '#rrggbb' colour, or '' for anything else."""
+    if not isinstance(value, str):
+        return ''
+    value = value.strip()
+    if len(value) == 7 and value.startswith('#') and all(ch in '0123456789abcdefABCDEF' for ch in value[1:]):
+        return value.lower()
+    return ''
+
+
+def normalize_placement(value):
+    """Where an item sits in its drawer: 'front' (default) or 'back'."""
+    return 'back' if str(value or '').strip().lower() == 'back' else 'front'
 
 
 def search_items(query):
@@ -428,7 +457,7 @@ def read_settings():
                 'brightness': 100,
                 'timeout': 5,
                 'lightMode': 'light',
-                'colors': ['#ffff00', '#00ffff'],
+                'colors': [DEFAULT_STANDBY_COLOR, DEFAULT_FRONT_COLOR, DEFAULT_BACK_COLOR],
                 'language': 'en'
             }
         else:
@@ -437,6 +466,9 @@ def read_settings():
             # Deserialize the colors field if it exists
             if 'colors' in settings_dict:
                 settings_dict['colors'] = json.loads(settings_dict['colors'])
+                # Databases from before front/back colours only stored [standby, locate]
+                if isinstance(settings_dict['colors'], list) and len(settings_dict['colors']) == 2:
+                    settings_dict['colors'].append(DEFAULT_BACK_COLOR)
 
             else:
                 print("No 'colors' field found in the settings.")
@@ -493,7 +525,8 @@ def get_all_tags():
 
 BACKUP_FORMAT = 'spotlight-storage-backup'
 BACKUP_VERSION = 1
-ITEM_FIELDS = ('name', 'link', 'image', 'position', 'quantity', 'ip', 'tags', 'article_number', 'storage_location')
+ITEM_FIELDS = ('name', 'link', 'image', 'position', 'quantity', 'ip', 'tags', 'article_number', 'storage_location',
+               'placement', 'locate_color')
 ESP_FIELDS = ('name', 'esp_ip', 'rows', 'cols', 'start_top', 'start_left', 'serpentine_direction',
               'row_layout', 'locate_colors')
 SETTINGS_FIELDS = ('brightness', 'timeout', 'lightMode', 'colors', 'language')
@@ -621,6 +654,7 @@ def import_data(data, mode='merge'):
                     item['name'], link, image, position,
                     int(item.get('quantity') or 0), item.get('ip') or '', tags or '[]',
                     item.get('article_number') or '', item.get('storage_location') or '',
+                    normalize_placement(item.get('placement')), normalize_hex(item.get('locate_color')),
                 ]
                 existing = None
                 if mode == 'merge':
@@ -628,12 +662,14 @@ def import_data(data, mode='merge'):
                                            [item['name'], item.get('ip') or '']).fetchone()
                 if existing:
                     cur.execute('UPDATE items SET name = ?, link = ?, image = ?, position = ?, quantity = ?, ip = ?, '
-                                'tags = ?, article_number = ?, storage_location = ? WHERE id = ?',
+                                'tags = ?, article_number = ?, storage_location = ?, placement = ?, locate_color = ? '
+                                'WHERE id = ?',
                                 values + [existing['id']])
                     stats['items_updated'] += 1
                 else:
                     cur.execute('INSERT INTO items (name, link, image, position, quantity, ip, tags, article_number, '
-                                'storage_location) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', values)
+                                'storage_location, placement, locate_color) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                                values)
                     stats['items_added'] += 1
 
         conn.commit()

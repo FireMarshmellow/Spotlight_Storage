@@ -40,6 +40,7 @@
             fetch(`/api/translations/${encodeURIComponent(lang)}`)
                 .then(response => response.json())
                 .then(translation => {
+                    window.i18n = translation; // used by t() for texts built in JavaScript
                     document.getElementById('add_item').textContent = translation.add_item;
                     document.getElementById('search').setAttribute('placeholder', translation.search);
                     
@@ -74,11 +75,8 @@
                     });
 
 
-                    // Bootstrap-Tooltips neu initialisieren
-                    var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
-                    tooltipTriggerList.forEach(function (tooltipTriggerEl) {
-                        new bootstrap.Tooltip(tooltipTriggerEl);
-                    });
+                    // Re-initialise tooltips with the translated titles (mouse devices only)
+                    initialiseTooltips();
 
                 //Settings Page
                     document.getElementById('offcanvasSettingsLabel').textContent = translation.offcanvasSettingsLabel;
@@ -88,7 +86,6 @@
                     document.getElementById('brightness-title').textContent = translation.settings_brightness;
                     document.getElementById('timeout-title').textContent = translation.settings_timeout;
                     
-                    document.getElementById('locate_led_color_label').textContent = translation.locate_led_color;
                     document.getElementById('standby_led_color_label').textContent = translation.standby_led_color;
                     
                     document.getElementById('esp_devices_text').textContent = translation.esp_devices_text;
@@ -112,7 +109,7 @@
                     document.getElementById('language_selector_label').textContent = translation.language_label;
                     
                     //Add Item Box
-                    document.getElementById('item_name_label').textContent = translation.add_item;
+                    document.getElementById('item_name_label').textContent = translation.item_name_label || 'Item name';
                     document.getElementById('item-modal-label').textContent = translation.add_item;
                     document.getElementById('item_url_label').textContent = translation.item_url_label; 
                     document.getElementById('item_quantity_label').textContent = translation.item_quantity_label;  

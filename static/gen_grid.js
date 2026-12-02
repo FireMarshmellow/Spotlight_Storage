@@ -273,6 +273,7 @@ function drawGrid(mode, rows, columns, startX, startY, serpentineDirection) {
 
 }
 function handleCellClick(event, mode) {
+    document.getElementById(mode + '-canvas-container').classList.remove('is-invalid');
     const selectEspDropdown = document.getElementById('item_esp_select');
     const rows = parseInt(selectEspDropdown.options[selectEspDropdown.selectedIndex].getAttribute("data-esp-rows"));
     const columns = parseInt(selectEspDropdown.options[selectEspDropdown.selectedIndex].getAttribute("data-esp-columns"));
@@ -308,19 +309,18 @@ function handleCellClick(event, mode) {
         boxSize = 60;
     }
 
-    // Get the size and position of the canvas
+    // Click position in canvas pixels (the canvas may be scaled or scrolled sideways)
     let rect = canvas.getBoundingClientRect();
-
-    // Calculate the x and y coordinates of the click relative to the canvas
-    let offsetX = rect.left + window.scrollX;  // Ensure offsetX accounts for window scroll
-    let x = event.clientX - offsetX;
-    let y = event.clientY - rect.top ;
+    let x = (event.clientX - rect.left) * (canvas.width / rect.width);
+    let y = (event.clientY - rect.top) * (canvas.height / rect.height);
+    if (x < 0 || y < 0) return;
 
     //console.log("Click coordinates relative to canvas - X:", x, "Y:", y);  // Debugging click coordinates
 
     // Calculate which row and column was clicked based on the click coordinates
     let clickedRow = Math.floor(y / boxSize);
     let clickedColumn = Math.floor(x / boxSize);
+    if (clickedRow >= rows || clickedColumn >= columns) return;
 
     //console.log("ClickedRow:", clickedRow, "ClickedColumn:", clickedColumn);  // Debugging clicked row and column
 
@@ -428,7 +428,12 @@ function TestLights() {
     const ip = selectedEsp.dataset.espIp;
     const data = {};
     data[ip] = clickedCells;
-    fetch('/test_lights', {
+    // Test with the colour the item will really light up in
+    const params = new URLSearchParams({ placement: document.getElementById('item_placement').value });
+    if (document.getElementById('item_custom_color').checked) {
+        params.set('color', document.getElementById('item_locate_color').value);
+    }
+    fetch(`/test_lights?${params}`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
@@ -643,3 +648,27 @@ function drawLayoutGrid(mode, layout, startX, startY, serpentineDirection) {
         ctx.fillText(String(c.number), cx + minSide / 5, cy - minSide / 5);
     });
 }
+
+// Redraw the open LED grid when the window size changes (e.g. a phone is rotated)
+let gridResizeTimer = null;
+window.addEventListener('resize', () => {
+    clearTimeout(gridResizeTimer);
+    gridResizeTimer = setTimeout(() => {
+        if (document.getElementById('esp-modal').classList.contains('show')) {
+            drawGrid("esp");
+            return;
+        }
+        if (!document.getElementById('item-modal').classList.contains('show')) return;
+        const select = document.getElementById('item_esp_select');
+        const option = select.options[select.selectedIndex];
+        if (!option || !option.dataset.espRows) return;
+        let startX = option.dataset.espStartX.toLowerCase();
+        let serpentine = option.dataset.espSerpentine.toLowerCase();
+        if (startX == 1) startX = "right";
+        if (serpentine == 1) serpentine = "vertical";
+        const startY = option.dataset.espStartY.toLowerCase();
+        drawGrid("item", option.dataset.espRows, option.dataset.espColumns, startX, startY, serpentine);
+        // drawGrid only re-marks selected LEDs when editing; always keep them visible
+        redrawGrid(parseInt(option.dataset.espRows), parseInt(option.dataset.espColumns), "item", startX, startY, serpentine);
+    }, 150);
+});

@@ -12,8 +12,8 @@ def test_find_returns_item_and_lights_it(client, wled):
     body = resp.get_json()
     assert body == {
         'item_number': item_id, 'item_name': 'Resistor 10k', 'quantity': 2, 'bin_number': [7],
-        'article_number': 'R10K', 'storage_location': 'A02.014', 'box': 'Box', 'link': '',
-        'located': True,
+        'article_number': 'R10K', 'storage_location': 'A02.014', 'box': 'Box',
+        'placement': 'front', 'locate_color': '', 'link': '', 'located': True,
     }
     assert [index for index, _ in wled.lit()] == [6]
 

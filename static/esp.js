@@ -46,7 +46,6 @@ function populateEspTable() {
                 editButton.dataset.bsEspStartX = esp.start_left;
                 editButton.dataset.bsEspSerpentinedirection = esp.serpentine_direction;
                 editButton.dataset.bsEspLayout = esp.row_layout || "";
-                editButton.dataset.bsEspColors = esp.locate_colors || "";
                 editButton.dataset.bsToggle = "modal";
                 editButton.innerHTML = '<i data-lucide="file-edit" class="text-primary"></i>';
 
@@ -87,35 +86,18 @@ function populateEspTable() {
 document.getElementById("save-esp-button").addEventListener('click', () => {
     const saveButton = document.getElementById('save-esp-button');
     let espId = saveButton.getAttribute('data-bs-esp-id');
-    const name = document.getElementById("esp_name").value;
-    const esp_ip = document.getElementById("esp_ip").value;
+    const name = document.getElementById("esp_name").value.trim();
+    const esp_ip = document.getElementById("esp_ip").value.trim();
     let rows = document.getElementById("esp_rows").value;
     let cols = document.getElementById("esp_columns").value;
     const rowLayoutInput = document.getElementById("esp_row_layout").value.trim();
     const rowLayout = parseRowLayout(rowLayoutInput);
-    const locateColors = getLocateColors();
 
     const startTop = document.querySelector("#esp_starty option:checked").getAttribute("data-starty");
     const startLeft = document.querySelector("#esp_startx option:checked").getAttribute("data-startx");
     const serpentineDirection = document.querySelector("#esp_serpentine option:checked").getAttribute("data-serpentine");
 
-    console.log(startTop, startLeft, serpentineDirection);
-
-    const emptyFields = [];
-    const isValidIPAddress = (ip) => {
-        const ipRegex = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
-        return ipRegex.test(ip) && ip.split('.').every(octet => parseInt(octet, 10) <= 255);
-    };
-
-    if (handleEmptyFields('esp')) return;
-    if (!isValidIPAddress(esp_ip)) {
-        showAlert( 'esp-error-alert', "IP Address is not valid.", 'esp');
-        return;
-    }
-    if (rowLayoutInput !== "" && !rowLayout) {
-        showAlert('esp-error-alert', "Drawers per row must be a comma-separated list of positive numbers, e.g. 6,6,6,3,3.", 'esp');
-        return;
-    }
+    if (!validateEspForm()) return;
     if (rowLayout) {
         // Keep rows/cols consistent with the custom layout (bounding grid)
         if (serpentineDirection.toLowerCase() === "vertical") {
@@ -136,7 +118,6 @@ document.getElementById("save-esp-button").addEventListener('click', () => {
         startLeft,
         serpentineDirection,
         rowLayout: rowLayout ? rowLayout.join(",") : "",
-        locateColors
     };
 
     const processESPItem = () => {
@@ -226,9 +207,6 @@ document.getElementById('esp-modal').addEventListener('show.bs.modal', function 
         setSelectedIndexByValue('esp_startx', espStartLeft, 'data-startx');
         setSelectedIndexByValue('esp_serpentine', espSerpentineDirection, 'data-serpentine');
         document.getElementById('esp_row_layout').value = button.getAttribute('data-bs-esp-layout') || "";
-        let colors = [];
-        try { colors = JSON.parse(button.getAttribute('data-bs-esp-colors') || "[]"); } catch (e) { colors = []; }
-        renderLocateColors(Array.isArray(colors) ? colors : []);
         updateRowColumnInputs();
         document.getElementById('save-esp-button').dataset.bsEspId = button.getAttribute('data-bs-esp-id');
     }
@@ -294,11 +272,6 @@ document.getElementById('esp_row_layout').addEventListener('input', function () 
     updateRowColumnInputs();
     drawGrid("esp");
 });
-document.getElementById('esp_add_color').addEventListener('click', function () {
-    const colors = getLocateColors();
-    colors.push(colors.length ? "#ff0000" : "#00ff00");
-    renderLocateColors(colors);
-});
 
 // Rows/columns are derived from the custom layout when one is given
 function updateRowColumnInputs() {
@@ -307,32 +280,6 @@ function updateRowColumnInputs() {
     document.getElementById('esp_columns').disabled = hasLayout;
 }
 
-function renderLocateColors(colors) {
-    const list = document.getElementById('esp_locate_colors_list');
-    list.innerHTML = "";
-    colors.forEach((color) => {
-        const wrapper = document.createElement('span');
-        wrapper.className = "d-inline-flex align-items-center border rounded px-1";
-        const input = document.createElement('input');
-        input.type = "color";
-        input.value = color;
-        input.className = "esp-locate-color";
-        input.style.cssText = "width: 2rem; height: 1.2rem; border: none; padding: 0; background: none;";
-        const remove = document.createElement('button');
-        remove.type = "button";
-        remove.className = "btn btn-sm btn-link p-0 ms-1 text-danger";
-        remove.textContent = "\u00d7";
-        remove.title = "Remove";
-        remove.addEventListener('click', () => wrapper.remove());
-        wrapper.appendChild(input);
-        wrapper.appendChild(remove);
-        list.appendChild(wrapper);
-    });
-}
-
-function getLocateColors() {
-    return Array.from(document.querySelectorAll('#esp_locate_colors_list .esp-locate-color')).map(i => i.value);
-}
 document.getElementById('esp-modal').addEventListener('hidden.bs.modal', function () {
 
     document.getElementById('esp-modal-label').innerHTML = "Add WLED"; // Set the modal label back to its initial state
@@ -348,7 +295,6 @@ document.getElementById('esp-modal').addEventListener('hidden.bs.modal', functio
     document.getElementById('esp_startx').selectedIndex = 1;
     document.getElementById('esp_serpentine').selectedIndex = 1;
     document.getElementById('esp_row_layout').value = "";
-    renderLocateColors([]);
     updateRowColumnInputs();
 
     // Clear any existing data attributes
