@@ -12,16 +12,16 @@ function updateBrightnessOutput() {
     addSettings(event);
 }
 
-function updateTimeoutOutput() {
-    const timeoutSlider = document.getElementById("settings_timeout");
-    if (timeoutSlider.value < 1) {
-        document.getElementById('timeout-display').textContent = "Toggle";
-    } else {
-        const minutes = Math.floor(timeoutSlider.value / 60);
-        const seconds = timeoutSlider.value % 60;
+// 0 = LEDs stay on until the next locate / Off
+function updateTimeoutLabel() {
+    const value = parseInt(document.getElementById("settings_timeout").value, 10) || 0;
+    document.getElementById('timeout-display').textContent = value < 1
+        ? t('timeout_none', 'No timeout (stay on)')
+        : Math.floor(value / 60) + "m " + (value % 60) + "s";
+}
 
-        document.getElementById('timeout-display').textContent = minutes + "m " + seconds + "s";
-    }
+function updateTimeoutOutput() {
+    updateTimeoutLabel();
     addSettings(event);
 }
 
@@ -103,9 +103,11 @@ function sendLedRequest(state) {
     const url = `/led/${state}`;
     fetch(url, { method: 'POST' })
         .then((response) => {
+            if (!response.ok) showToast(t('led_request_failed', 'The WLED nodes did not accept the request.'), 'danger');
         })
         .catch((error) => {
             console.error("Error:", error);
+            showToast(t('server_unreachable', 'Could not reach the Spotlight Storage server.'), 'danger');
         });
 }
 
@@ -160,117 +162,94 @@ brightnessRange.addEventListener('change', function () {
 });
 
 
-timeoutRange.addEventListener('input', function () {
-    if (this.value < 1) {
-        document.getElementById('timeout-display').textContent = "Off";
-    } else {
-        var minutes = Math.floor(this.value / 60);
-        var seconds = this.value % 60;
-
-        var timeString = minutes + "m " + seconds + "s";
-        document.getElementById('timeout-display').textContent = timeString;
-    }
-});
+timeoutRange.addEventListener('input', updateTimeoutLabel);
 timeoutRange.addEventListener('change', function () {
     updateTimeoutOutput();
 });
 
 myOffcanvas.addEventListener('show.bs.offcanvas', function () {
-    updateBrightnessOutput();
-    updateTimeoutOutput();
+    document.getElementById('brightness-display').textContent = brightnessRange.value + "%";
+    updateTimeoutLabel();
     populateEspTable();
 })
 
-let currentnventurItemIndex = 0; // Keep track of the current item index
-document.getElementById('cancel-inventur-button').addEventListener('click', function(){
-    currentnventurItemIndex = 0;
-})
-document.getElementById("inventur").addEventListener("click", function () {
-    const edit_btn = document.getElementById('edit-btn-inventur');
-    const continue_btn = document.getElementById('continue-btn-inventur');
-    const text = document.getElementById('current-item-text');
+// ---------------------------------------------------------------------------
+// Stocktaking: walk through the items one by one (lighting each drawer) and
+// correct the quantities. Follows the current sort order, search and filters,
+// so a single box can be counted by selecting its tab first.
+// ---------------------------------------------------------------------------
+const inventur = { items: [], index: 0 };
+const inventurModalElement = document.getElementById('inventur-modal');
+
+function showInventurItem() {
+    const item = inventur.items[inventur.index];
+    if (!item) return;
+    document.getElementById('inventur-progress').textContent =
+        tf('inventur_progress', 'Item {current} of {total}', { current: inventur.index + 1, total: inventur.items.length });
+    document.getElementById('current-item-text').textContent = item.name;
+    document.getElementById('current-item-amount').textContent = item.quantity;
+    document.getElementById('minus-btn-inventur').disabled = (parseInt(item.quantity, 10) || 0) === 0;
     const img = document.getElementById('current-item-img');
-    const amount = document.getElementById('current-item-amount');
-    const minus_btn = document.getElementById('minus-btn-inventur');
-    const plus_btn = document.getElementById('plus-btn-inventur');
-    // Create an array of objects containing ids and names
-    const itemsData = fetchedItems
-    // Function to display current item
-    const confirmationModal = new bootstrap.Modal(document.getElementById('inventur-modal'));
-    confirmationModal.show();
-    function displayItem(index) {
-        const currentItem = itemsData[index];
-        text.textContent = currentItem.name;
-        amount.textContent = currentItem.quantity;
-        img.src = currentItem.image;
-        fetch(`/api/items/${currentItem.id}`, {
-            method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            body: new URLSearchParams({ action: "locate" }),
-        }).catch((error) => console.error(error));
+    const noImg = document.getElementById('current-item-noimg');
+    const src = safeUrl(item.image);
+    img.classList.toggle('d-none', !src);
+    noImg.classList.toggle('d-none', !!src);
+    if (src) img.src = src; else img.removeAttribute('src');
+    document.getElementById('prev-btn-inventur').disabled = inventur.index === 0;
+    document.getElementById('continue-btn-inventur').classList.toggle('d-none', inventur.index === inventur.items.length - 1);
+    locateItem(item, { quiet: true });
+}
+
+document.getElementById('current-item-img').addEventListener('error', function () {
+    this.classList.add('d-none');
+    document.getElementById('current-item-noimg').classList.remove('d-none');
+});
+
+document.getElementById("inventur").addEventListener("click", function () {
+    const visibleIds = visibleItemCards().map(card => card.dataset.id);
+    inventur.items = visibleIds.length
+        ? visibleIds.map(id => fetchedItems.find(i => String(i.id) === id)).filter(Boolean)
+        : [...fetchedItems].sort(compareItems);
+    if (inventur.items.length === 0) {
+        showToast(t('inventur_no_items', 'There are no items to count yet.'), 'info');
+        return;
     }
+    inventur.index = 0;
+    const offcanvas = bootstrap.Offcanvas.getInstance(myOffcanvas);
+    if (offcanvas) offcanvas.hide();
+    bootstrap.Modal.getOrCreateInstance(inventurModalElement).show();
+    showInventurItem();
+});
 
-    // Display the first item
-    displayItem(currentnventurItemIndex);
-    minus_btn.onclick = function() {
-        const currentItem = itemsData[currentnventurItemIndex];
-        handleQuantityChange(currentItem, -1);
-        amount.textContent = currentItem.quantity;
-    };
-
-    plus_btn.onclick = function() {
-        const currentItem = itemsData[currentnventurItemIndex];
-        handleQuantityChange(currentItem, + 1);
-        amount.textContent = currentItem.quantity;
-    };
-
-
-    edit_btn.addEventListener("click", function () {
-        const currentItem = itemsData[currentnventurItemIndex];
-        isEditingItem = true;
-        console.log("editing item")
-        removeLocalStorage();
-
-
-        $("#item-modal").modal("show");
-        confirmationModal.hide();
-        fillItemForm(currentItem);
-
-        // Set LED positions for editing
-        localStorage.setItem('led_positions', JSON.stringify(currentItem.position))
-        clickedCells = JSON.parse(localStorage.getItem('led_positions'));
-        localStorage.setItem('edit_led_positions', JSON.stringify(currentItem.position))
-        localStorage.setItem('edit_image_path', JSON.stringify(currentItem.image))
-
-        // Set item tags for editing
-        if (currentItem.tags) {
-            const cleanedTags = currentItem.tags.replace(/[\[\]'"`\\]/g, '');
-            const itemTagsArray = cleanedTags.split(',');
-            localStorage.setItem('item_tags', JSON.stringify(itemTagsArray))
-            tags = itemTagsArray;
-            loadTagsIntoTagify()
-        }
-
-        // Set editing item ID and IP
-        editingItemId = currentItem.id;
-        editingItemIP = currentItem.ip;
-        // Check if not already editing an item
-    });
-
-
-    // Handle the "continue" button click
-    continue_btn.addEventListener("click", function () {
-        console.log("Continue clicked for item with ID: " + itemsData[currentnventurItemIndex].id);
-        currentnventurItemIndex++; // Move to the next item
-        if (currentnventurItemIndex < itemsData.length) {
-            // Display the next item if there's any left
-            displayItem(currentnventurItemIndex);
-        } else {
-            console.log("End of items reached.");
-            currentnventurItemIndex = 0; // Reset to the beginning
-            displayItem(currentnventurItemIndex); // Display the first item again
-        }
-    });
+document.getElementById('minus-btn-inventur').addEventListener('click', function () {
+    handleQuantityChange(inventur.items[inventur.index], -1);
+});
+document.getElementById('plus-btn-inventur').addEventListener('click', function () {
+    handleQuantityChange(inventur.items[inventur.index], 1);
+});
+// Keep the dialog in sync with saved (or reverted) quantities
+document.addEventListener('item-quantity-changed', function (event) {
+    const item = inventur.items[inventur.index];
+    if (!item || event.detail.id !== item.id) return;
+    document.getElementById('current-item-amount').textContent = item.quantity;
+    document.getElementById('minus-btn-inventur').disabled = (parseInt(item.quantity, 10) || 0) === 0;
+});
+document.getElementById('prev-btn-inventur').addEventListener('click', function () {
+    if (inventur.index > 0) {
+        inventur.index--;
+        showInventurItem();
+    }
+});
+document.getElementById('continue-btn-inventur').addEventListener('click', function () {
+    if (inventur.index < inventur.items.length - 1) {
+        inventur.index++;
+        showInventurItem();
+    }
+});
+document.getElementById('edit-btn-inventur').addEventListener('click', function () {
+    const item = inventur.items[inventur.index];
+    bootstrap.Modal.getOrCreateInstance(inventurModalElement).hide();
+    openItemModal(item, 'edit');
 });
 
 
@@ -289,10 +268,22 @@ document.getElementById('import-file').addEventListener('change', function () {
     const file = this.files[0];
     if (!file) return;
     const replace = document.getElementById('import-replace').checked;
-    if (replace && !confirm("Replace mode deletes your current WLED nodes and items before importing. Continue?")) {
-        this.value = "";
+    const input = this;
+    if (!replace) {
+        importBackup(file, false, input);
         return;
     }
+    confirmDialog({
+        title: t('import_replace_title', 'Replace all data?'),
+        text: t('import_replace_confirm', 'Replace mode deletes your current WLED nodes and items before importing. This cannot be undone.'),
+        ok: t('import_btn_label', 'Import'),
+    }).then(confirmed => {
+        if (confirmed) importBackup(file, true, input);
+        else input.value = "";
+    });
+});
+
+function importBackup(file, replace, input) {
     const formData = new FormData();
     formData.append('file', file);
     const query = replace ? 'mode=replace&confirm=replace' : 'mode=merge';
@@ -300,14 +291,15 @@ document.getElementById('import-file').addEventListener('change', function () {
         .then(response => response.json().then(data => ({ ok: response.ok, data })))
         .then(({ ok, data }) => {
             if (!ok) {
-                alert(`Import failed: ${data.error}`);
+                showToast(tf('import_failed', 'Import failed: {error}', { error: data.error }), 'danger');
                 return;
             }
-            alert(`Import complete.\nWLED nodes: ${data.esps_added} added, ${data.esps_updated} updated\n` +
-                  `Items: ${data.items_added} added, ${data.items_updated} updated`);
+            alert(`${t('import_complete', 'Import complete.')}\n` +
+                  tf('import_summary_nodes', 'WLED nodes: {added} added, {updated} updated', { added: data.esps_added, updated: data.esps_updated }) + '\n' +
+                  tf('import_summary_items', 'Items: {added} added, {updated} updated', { added: data.items_added, updated: data.items_updated }));
             // Reload so settings, nodes and items all reflect the imported data
             window.location.reload();
         })
-        .catch(error => alert(`Import failed: ${error}`))
-        .finally(() => { this.value = ""; });
-});
+        .catch(error => showToast(tf('import_failed', 'Import failed: {error}', { error }), 'danger'))
+        .finally(() => { input.value = ""; });
+}

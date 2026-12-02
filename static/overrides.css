@@ -16,13 +16,84 @@
    Layout: fixed navbar, page content, responsive pieces
    --------------------------------------------------------------------------- */
 .page-content {
-    padding-top: 4.5rem;
-    padding-bottom: 2rem;
+    padding-top: .75rem;
+    padding-bottom: 5rem; /* room for toasts above the last cards */
 }
 
+/* Navbar: sticky (no padding guess for its height), search always visible.
+   Phones: brand / add / settings on the first row, search + sort + filter below. */
+.app-navbar .navbar-brand {
+    min-width: 0;
+}
 .nav-search {
-    min-width: 12rem;
-    max-width: 28rem;
+    min-width: 8rem;
+}
+@media (min-width: 768px) {
+    .nav-tools {
+        width: auto !important;
+    }
+    .nav-search {
+        min-width: 12rem;
+        max-width: 28rem;
+    }
+}
+@media (max-width: 359.98px) {
+    .app-navbar .brand-text {
+        display: none;
+    }
+}
+/* Filter button shows when tag filters are active */
+#tag-filter-button.filter-active {
+    border-color: var(--bs-info);
+    color: var(--bs-info);
+}
+.tag-filter-menu {
+    max-height: 60vh;
+    overflow-y: auto;
+}
+
+/* Empty states */
+.empty-state {
+    max-width: 26rem;
+    margin: 3rem auto;
+    text-align: center;
+    padding: 0 1rem;
+}
+.empty-state:not(.d-none) {
+    display: block;
+}
+.empty-state-icon {
+    width: 3rem;
+    height: 3rem;
+    color: var(--bs-secondary-color);
+    margin-bottom: .75rem;
+}
+
+/* Toasts: readable on phones, above modals' backdrops is not needed */
+#toast-area {
+    z-index: 1090;
+    width: min(100%, 24rem);
+}
+#toast-area .toast {
+    width: 100%;
+}
+.toast-color-dot {
+    display: inline-block;
+    width: .9rem;
+    height: .9rem;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, .85);
+    flex-shrink: 0;
+}
+.toast-body svg {
+    width: 1.1rem;
+    height: 1.1rem;
+    flex-shrink: 0;
+}
+
+/* Confirmation dialog can open on top of another modal */
+#confirm-modal {
+    z-index: 1065;
 }
 .nav-search input {
     padding-right: 2.25rem;
@@ -156,6 +227,110 @@ span.required::after {
     height: 2.5rem;
 }
 
+/* Card column: stretch the card to the row height (inline display:none still hides it) */
+.item-col {
+    display: flex;
+}
+
+/* Card that was just located glows in its LED colour */
+.item-card.is-locating {
+    animation: locate-glow 2.4s ease-out;
+}
+@keyframes locate-glow {
+    0%, 60% {
+        box-shadow: 0 0 0 3px var(--locate-color, var(--bs-info));
+        border-color: var(--locate-color, var(--bs-info));
+    }
+    100% {
+        box-shadow: 0 0 0 0 transparent;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .item-card.is-locating {
+        animation-duration: .01s;
+        box-shadow: 0 0 0 3px var(--locate-color, var(--bs-info));
+    }
+}
+
+/* Out of stock: badge on the image, red quantity */
+.item-img-box {
+    position: relative;
+}
+.out-of-stock-badge {
+    position: absolute;
+    top: .4rem;
+    left: .4rem;
+    display: none;
+}
+.item-card.is-out-of-stock .out-of-stock-badge {
+    display: inline-block;
+}
+.item-qty {
+    font-weight: 600;
+    font-size: 1.05rem;
+    min-width: 2ch;
+    text-align: center;
+}
+.item-card.is-out-of-stock .item-qty {
+    color: var(--bs-danger-text-emphasis);
+}
+.item-card.is-out-of-stock .item-img {
+    opacity: .55;
+}
+
+/* Small chips under the title: front/back and box */
+.item-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    max-width: 100%;
+    font-size: .75rem;
+    padding: .1rem .5rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 99px;
+    color: var(--bs-secondary-color);
+    white-space: nowrap;
+}
+.item-chip > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.item-chip svg {
+    width: .8rem;
+    height: .8rem;
+    flex-shrink: 0;
+}
+.title-link-icon {
+    width: .8rem;
+    height: .8rem;
+    margin-left: .3rem;
+    vertical-align: baseline;
+    opacity: .6;
+}
+.item-card .dropdown-item svg {
+    width: 1rem;
+    height: 1rem;
+    margin-top: -3px;
+}
+
+/* Stocktaking */
+.inventur-noimg {
+    display: flex;
+    justify-content: center;
+}
+.inventur-noimg svg {
+    width: 3rem;
+    height: 3rem;
+}
+.inventur-amount {
+    min-width: 3ch;
+}
+
+/* WLED node table actions: proper tap targets */
+.node-action-btn {
+    padding: .25rem .4rem;
+}
+
 /* Group headings in the item grid */
 .item-group-header {
     display: flex;
@@ -176,10 +351,10 @@ span.required::after {
 
 /* Sort menu: arrow after the active sort key shows the direction */
 #sort_method .dropdown-item[data-sort].active::after {
-    content: " 91";
+    content: " \2191";
 }
 #sort_method .dropdown-item[data-sort].active.sort-desc::after {
-    content: " 93";
+    content: " \2193";
 }
 
 /* Flag emoji on Windows (no built-in flag glyphs): bundled Twemoji flag font */
@@ -194,9 +369,6 @@ span.required::after {
 }
 
 @media (max-width: 575.98px) {
-    .nav-search {
-        max-width: none;
-    }
     .item-card .card-body {
         padding: .5rem !important;
     }
@@ -311,3 +483,7 @@ label {
     background-color: #e9ecef; /* Set hover background color to match Bootstrap theme */
 }
 
+/* A second backdrop (confirmation on top of a form) also dims the form */
+.modal-backdrop ~ .modal-backdrop {
+    z-index: 1060;
+}

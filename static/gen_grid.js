@@ -425,7 +425,11 @@ function TestLights() {
     const selectedEsp = selectEspDropdown.options[selectedEspIndex];
     if (selectedEsp.disabled) {
         // Nothing is selected or "Please add an ESP device first..." is selected, so we can't proceed
-        alert("Please select an ESP to Test.");
+        showToast(t('item_no_nodes_text', 'Add a WLED node first: items are assigned to the drawers of a box.'), 'danger');
+        return;
+    }
+    if (clickedCells.length === 0) {
+        showToast(t('item_led_positions_required', 'Select at least one LED.'), 'info');
         return;
     }
     const ip = selectedEsp.dataset.espIp;
@@ -443,10 +447,12 @@ function TestLights() {
         },
         body: JSON.stringify(data),
     })
-        .then(response => response.json())
-        .then()
+        .then(response => {
+            if (!response.ok) showToast(t('led_request_failed', 'The WLED nodes did not accept the request.'), 'danger');
+        })
         .catch((error) => {
             console.error('Error:', error);
+            showToast(t('server_unreachable', 'Could not reach the Spotlight Storage server.'), 'danger');
         });
 }
 

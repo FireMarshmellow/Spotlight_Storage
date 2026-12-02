@@ -14,7 +14,7 @@ document.querySelectorAll('[data-reset-item-modal]').forEach(button => {
 document.getElementById('export-button').addEventListener('click', event => {
     event.preventDefault();
     downloadWithToken('/api/export', 'spotlight-storage-backup.json')
-        .catch(error => alert(`Export failed: ${error.message}`));
+        .catch(error => showToast(tf('export_failed', 'Export failed: {error}', { error: error.message }), 'danger'));
 });
 
 lucide.createIcons();

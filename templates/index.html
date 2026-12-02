@@ -12,63 +12,60 @@
 </head>
 <body>
 
-<nav class="navbar navbar-expand-md navbar-dark fixed-top bg-dark border-bottom border-light">
-    <div class="container-fluid">
+<nav class="navbar navbar-dark sticky-top bg-dark border-bottom border-light app-navbar">
+    <!-- Phones: brand, add and settings on top, search + sort + filter below (always visible).
+         Desktop: everything on one row. -->
+    <div class="container-fluid flex-wrap gap-2">
 
-        <a class="navbar-brand scroll-to-top" href="#">
+        <a class="navbar-brand scroll-to-top me-0 me-md-2" href="#">
             <img src="../static/favicon.png" alt="" width="32" height="32" class="d-inline-block align-text-top">
-            Spotlight Storage
+            <span class="brand-text">Spotlight Storage</span>
         </a>
-        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation">
-            <span class="navbar-toggler-icon"></span>
+
+        <button type="button" class="btn btn-outline-success pe-sm-3 flex-shrink-0 ms-auto ms-md-0 add-item-btn" data-bs-toggle="modal" data-bs-target="#item-modal" aria-labelledby="add_item">
+            <span class="icon-n4px">
+                <i data-lucide="plus" class="me-sm-2"></i>
+            </span>
+            <span id="add_item" class="d-none d-sm-inline">Add Item</span>
         </button>
-        <div class="collapse navbar-collapse" id="navbarCollapse">
-            <div class="d-flex flex-column flex-md-row align-items-stretch align-items-md-center gap-2 w-100 py-2 py-md-0">
-                <button type="button" class="btn btn-outline-success pe-3 flex-shrink-0" data-bs-toggle="modal" data-bs-target="#item-modal">
-                    <span class="icon-n4px">
-                        <i data-lucide="plus" class="me-2"></i>
-                    </span>
-                    <span id="add_item">Add Item</span>
+
+        <div class="d-flex gap-2 align-items-center order-last order-md-0 w-100 w-md-auto flex-md-grow-1 justify-content-md-end nav-tools">
+            <div class="position-relative flex-grow-1 nav-search">
+                <input type="search" class="form-control" placeholder="Search items..." id="search" enterkeyhint="search" autocomplete="off" aria-label="Search items">
+                <i data-lucide="search" class="nav-search-icon"></i>
+            </div>
+            <div class="dropdown flex-shrink-0" data-bs-toggle="tooltip" data-bs-trigger="hover" id="sortingMethods_text" title="Sorting methods">
+                <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Sort">
+                    <i data-lucide="arrow-down-up"></i>
                 </button>
-
-                <div class="position-relative flex-grow-1 ms-md-auto nav-search">
-                    <input type="search" class="form-control" placeholder="Search items..." id="search" enterkeyhint="search" autocomplete="off">
-                    <i data-lucide="search" class="nav-search-icon"></i>
-                </div>
-
-                <div class="d-flex gap-2 flex-shrink-0">
-                    <div class="dropdown flex-fill" data-bs-toggle="tooltip" id="sortingMethods_text" title="Sorting methods">
-                        <button class="btn btn-outline-secondary dropdown-toggle w-100" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Sort">
-                            <i data-lucide="arrow-down-up"></i>
-                        </button>
-                        <ul class="dropdown-menu dropdown-menu-end" id="sort_method">
-                            <li><h6 class="dropdown-header" data-i18n="sort_by_label">Sort by (click again to reverse)</h6></li>
-                            <li><a id="sortByid" class="dropdown-item" href="#" data-sort="id">ID</a></li>
-                            <li><a id="sortByname" class="dropdown-item" href="#" data-sort="name">Name</a></li>
-                            <li><a id="sortByquantity" class="dropdown-item" href="#" data-sort="quantity">Quantity</a></li>
-                            <li><a id="sortBylocation" class="dropdown-item" href="#" data-sort="position">Location</a></li>
-                            <li><a id="sortBybox" class="dropdown-item" href="#" data-sort="ip">Box</a></li>
-                            <li><hr class="dropdown-divider"></li>
-                            <li><h6 class="dropdown-header" data-i18n="group_by_label">Group by</h6></li>
-                            <li><a class="dropdown-item" href="#" data-group="none" data-i18n="group_none">No grouping</a></li>
-                            <li><a class="dropdown-item" href="#" data-group="box" data-i18n="group_box">Box</a></li>
-                            <li><a class="dropdown-item" href="#" data-group="placement" data-i18n="group_placement">Front / back</a></li>
-                            <li><a class="dropdown-item" href="#" data-group="box_placement" data-i18n="group_box_placement">Box, then front / back</a></li>
-                        </ul>
-                    </div>
-                    <div class="dropdown flex-fill" data-bs-toggle="tooltip" id="sortingBytags_text" title="Sorting by Tags">
-                        <button class="btn btn-outline-secondary dropdown-toggle w-100" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Filter by tag">
-                            <i data-lucide="filter"></i>
-                        </button>
-                        <ul class="dropdown-menu dropdown-menu-end" id="sort_tags">
-                        </ul>
-                    </div>
-                    <button class="btn btn-outline-secondary flex-fill" type="button" data-bs-toggle="offcanvas" data-bs-target="#offcanvasSettings" aria-controls="offcanvasSettings" aria-label="Settings">
-                        <i data-lucide="settings"></i>
-                    </button>
-                </div>
+                <ul class="dropdown-menu dropdown-menu-end" id="sort_method">
+                    <li><h6 class="dropdown-header" data-i18n="sort_by_label">Sort by (click again to reverse)</h6></li>
+                    <li><a id="sortByid" class="dropdown-item" href="#" data-sort="id">ID</a></li>
+                    <li><a id="sortByname" class="dropdown-item" href="#" data-sort="name">Name</a></li>
+                    <li><a id="sortByquantity" class="dropdown-item" href="#" data-sort="quantity">Quantity</a></li>
+                    <li><a id="sortBylocation" class="dropdown-item" href="#" data-sort="position">Location</a></li>
+                    <li><a id="sortBybox" class="dropdown-item" href="#" data-sort="ip">Box</a></li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li><h6 class="dropdown-header" data-i18n="group_by_label">Group by</h6></li>
+                    <li><a class="dropdown-item" href="#" data-group="none" data-i18n="group_none">No grouping</a></li>
+                    <li><a class="dropdown-item" href="#" data-group="box" data-i18n="group_box">Box</a></li>
+                    <li><a class="dropdown-item" href="#" data-group="placement" data-i18n="group_placement">Front / back</a></li>
+                    <li><a class="dropdown-item" href="#" data-group="box_placement" data-i18n="group_box_placement">Box, then front / back</a></li>
+                </ul>
+            </div>
+            <div class="dropdown flex-shrink-0" data-bs-toggle="tooltip" data-bs-trigger="hover" id="sortingBytags_text" title="Sorting by Tags">
+                <button class="btn btn-outline-secondary dropdown-toggle position-relative" type="button" id="tag-filter-button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Filter by tag">
+                    <i data-lucide="filter"></i>
+                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-info text-dark d-none" id="tag-filter-count"></span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end tag-filter-menu" id="sort_tags">
+                </ul>
             </div>
         </div>
+
+        <button class="btn btn-outline-secondary flex-shrink-0" type="button" data-bs-toggle="offcanvas" data-bs-target="#offcanvasSettings" aria-controls="offcanvasSettings" aria-label="Settings">
+            <i data-lucide="settings"></i>
+        </button>
 
     </div>
 </nav>
@@ -82,6 +79,38 @@
     <div id="items-container-grid" class="row g-2 g-md-3 mt-2">
     </div>
     <div id="items-container-list"></div>
+
+    <!-- Empty states: first run, no items yet, nothing matches the search / filters -->
+    <div class="empty-state d-none" id="empty-no-nodes" role="status">
+        <i data-lucide="lamp-desk" class="empty-state-icon"></i>
+        <h2 class="h5" data-i18n="empty_welcome_title">Welcome to Spotlight Storage</h2>
+        <p class="text-body-secondary" data-i18n="empty_welcome_text">Start by adding a WLED node (one per storage box). Then add items and pick the drawers they are in.</p>
+        <button type="button" class="btn btn-success pe-3" data-bs-toggle="modal" data-bs-target="#esp-modal">
+            <span class="icon-n4px"><i data-lucide="plus" class="me-2"></i></span>
+            <span data-i18n="add_esp_button">Add WLED node</span>
+        </button>
+    </div>
+    <div class="empty-state d-none" id="empty-no-items" role="status">
+        <i data-lucide="package-open" class="empty-state-icon"></i>
+        <h2 class="h5" data-i18n="empty_items_title">No items yet</h2>
+        <p class="text-body-secondary" data-i18n="empty_items_text">Add your first item and choose which drawer LEDs light up for it.</p>
+        <button type="button" class="btn btn-success pe-3" data-bs-toggle="modal" data-bs-target="#item-modal">
+            <span class="icon-n4px"><i data-lucide="plus" class="me-2"></i></span>
+            <span data-i18n="add_item">Add Item</span>
+        </button>
+    </div>
+    <div class="empty-state d-none" id="empty-no-matches" role="status">
+        <i data-lucide="search-x" class="empty-state-icon"></i>
+        <h2 class="h5" data-i18n="empty_matches_title">No matching items</h2>
+        <p class="text-body-secondary" data-i18n="empty_matches_text">Nothing matches your search or filters.</p>
+        <button type="button" class="btn btn-outline-secondary pe-3" id="clear-filters-button">
+            <span class="icon-n4px"><i data-lucide="x" class="me-2"></i></span>
+            <span data-i18n="clear_filters">Clear search and filters</span>
+        </button>
+    </div>
+
+    <!-- Short feedback messages (item located, errors, ...) -->
+    <div class="toast-container position-fixed bottom-0 start-50 translate-middle-x p-3" id="toast-area" aria-live="polite" aria-atomic="true"></div>
     <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvasSettings" aria-labelledby="offcanvasSettingsLabel">
         <div class="offcanvas-header">
             <h5 class="offcanvas-title" id="offcanvasSettingsLabel">Settings</h5>
@@ -253,7 +282,7 @@
         </div>
     </div>
 
-    <div class="modal fade" id="item-modal" tabindex="-1" aria-labelledby="item-modal-label" aria-hidden="true">
+    <div class="modal fade" id="item-modal" data-bs-backdrop="static" tabindex="-1" aria-labelledby="item-modal-label" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">
             <div class="modal-content">
                 <div class="modal-header">
@@ -331,6 +360,10 @@
                     <label for="item_esp_select" id="item_esp_select_label" class="required">Select an ESP device</label>
                     <select class="form-select mb-3" id="item_esp_select">
                     </select>
+                    <div class="alert alert-warning d-none align-items-center flex-wrap gap-2" id="item-no-nodes">
+                        <span data-i18n="item_no_nodes_text">Add a WLED node first: items are assigned to the drawers of a box.</span>
+                        <button type="button" class="btn btn-sm btn-warning" id="item-add-node-button" data-i18n="add_esp_button">Add WLED node</button>
+                    </div>
                     <div class="d-flex flex-wrap gap-2 mb-2">
                         <button id="test_led_button" class="btn btn-success pe-3" type="button">
                             <span class="icon-n4px">
@@ -381,25 +414,31 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body text-center">
+                    <p class="small text-body-secondary mb-1" id="inventur-progress" aria-live="polite"></p>
                     <!-- Display the text of the current item -->
                     <p id="current-item-text" class="h5 mb-2"></p>
                     <div class="d-flex justify-content-center align-items-center mb-4">
                         <button id="minus-btn-inventur" class="btn btn-outline-danger me-2 minus-btn" data-bs-toggle="tooltip" title="-1 from stock">
                             <i data-lucide="minus"></i>
                         </button>
-                        <span id="current-item-amount" class="h6 text-muted"></span>
+                        <span id="current-item-amount" class="fs-3 fw-semibold mx-3 inventur-amount"></span>
                         <button id="plus-btn-inventur" class="btn btn-outline-success ms-2 plus-btn" data-bs-toggle="tooltip" title="+1 to stock">
                             <i data-lucide="plus"></i>
                         </button>
                     </div>
                     <img id="current-item-img" class="img-fluid rounded mb-4 inventur-img" alt="">
+                    <div id="current-item-noimg" class="item-img-placeholder inventur-noimg mb-4 d-none"><i data-lucide="image-off"></i></div>
                     <!-- Add buttons with better styling -->
                     <div class="d-flex justify-content-center flex-wrap gap-2">
-                        <button id="edit-btn-inventur" class="btn btn-outline-primary me-2" data-bs-toggle="tooltip" title="Edit">
+                        <button id="prev-btn-inventur" class="btn btn-outline-secondary">
+                            <i data-lucide="step-back"></i>
+                            <span data-i18n="previous_btn_label">Previous</span>
+                        </button>
+                        <button id="edit-btn-inventur" class="btn btn-outline-primary" data-bs-toggle="tooltip" title="Edit">
                             <i data-lucide="file-edit"></i>
                             <span id="edit_inventur_btn_label">Edit</span>
                         </button>
-                        <button id="continue-btn-inventur" class="btn btn-outline-success" data-bs-toggle="tooltip" title="Continue">
+                        <button id="continue-btn-inventur" class="btn btn-success" data-bs-toggle="tooltip" title="Continue">
                             <i data-lucide="step-forward"></i>
                             <span id="continue_inventur_btn_label">Continue</span>
                         </button>
@@ -408,19 +447,19 @@
 
 
                 <div class="modal-footer">
-                    <!-- Add a button to continue -->
-                    <button type="button" class="btn btn-secondary pe-3" id="cancel-inventur-button" data-bs-dismiss="modal">
+                    <p class="form-text me-auto mb-0" data-i18n="inventur_saved_hint">Changes are saved immediately.</p>
+                    <button type="button" class="btn btn-secondary pe-3 d-none" id="cancel-inventur-button" data-bs-dismiss="modal">
                         <span class="icon-n4px">
                             <i data-lucide="x" class="me-2"></i>
                         </span>
                         <span id="cancel_inventur_btn_label">Cancel</span>
                     </button>
                     <!-- Add a button to save the item -->
-                    <button type="button" class="btn btn-success pe-3" id="save-inventur-button" data-bs-dismiss="modal">
+                    <button type="button" class="btn btn-primary pe-3" id="save-inventur-button" data-bs-dismiss="modal">
                         <span class="icon-n4px">
-                            <i data-lucide="save" class="me-2"></i>
+                            <i data-lucide="check" class="me-2"></i>
                         </span>
-                        <span id="save_inventur_btn_label">Save</span>
+                        <span id="save_inventur_btn_label">Done</span>
                     </button>
                 </div>
             </div>
@@ -429,45 +468,6 @@
 
 
 
-
-    <div class="modal fade" id="esp-override-modal" tabindex="-1" aria-labelledby="espOverrideModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="espOverrideModalLabel">Confirmation</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    <p>Are you sure you want to override an existing ESP device: <span id="deviceNameSpan"></span> with IP address
-                        <span id="ipAddressSpan"></span>?</p>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">No</button>
-                    <button type="button" class="btn btn-danger" id="confirmOverride">Yes</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-
-    <div class="modal fade" id="esp-delete-modal" tabindex="-1" aria-labelledby="espDeleteModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="espDeleteModalLabel">Confirmation</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    <p>Are you sure you want to delete ESP device <span id="deviceNameSpan"></span> with IP address
-                        <span id="ipAddressSpan"></span>?</p>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">No</button>
-                    <button type="button" class="btn btn-danger" id="confirmDelete">Yes</button>
-                </div>
-            </div>
-        </div>
-    </div>
 
     <!-- Crop Image Modal -->
     <div class="modal fade" id="cropImageModal" tabindex="-1" aria-labelledby="cropImageModalLabel" aria-hidden="true">
@@ -493,11 +493,11 @@
 
 
 
-    <div class="modal fade" id="esp-modal" tabindex="-1" aria-labelledby="esp-modal-label" aria-hidden="true">
+    <div class="modal fade" id="esp-modal" data-bs-backdrop="static" tabindex="-1" aria-labelledby="esp-modal-label" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h1 class="modal-title fs-5" id="esp-modal-label">Add ESP</h1>
+                    <h1 class="modal-title fs-5" id="esp-modal-label">Add WLED node</h1>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
@@ -589,6 +589,25 @@
             </div>
         </div>
     </div>
+    <!-- Generic confirmation dialog (see confirmDialog() in script.js) -->
+    <div class="modal fade" id="confirm-modal" tabindex="-1" aria-labelledby="confirm-modal-title" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="confirm-modal-title">Confirmation</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-0" id="confirm-modal-text"></p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" id="confirm-modal-cancel">Cancel</button>
+                    <button type="button" class="btn btn-danger" id="confirm-modal-ok">OK</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
 </div>
 <script src="../static/vendor/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL"></script>
 <script src="../static/vendor/tagify.js" integrity="sha384-l3Fn0B60NCHpAg1Z2EH4w/F7+T4eTOnKFeu3RjlbNLbZsivRi3VnbcN2YCvoQqoS"></script>

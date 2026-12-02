@@ -76,28 +76,7 @@
                     document.getElementById('edit-btn-inventur').setAttribute('title', translation.edit_btn_label);
                     document.getElementById('continue-btn-inventur').setAttribute('title', translation.continue_btn_label);
 
-                    const itemsContainer = document.getElementById('items-container-grid');
-                    const items = Array.from(itemsContainer.children);
-
-                    items.forEach(item => {
-                        const itemId = item.dataset.id;  // Get the item ID from the dataset
-
-                        // Check if each dropdown item exists before setting text content
-                        const copyItem = document.getElementById(`copy_item_${itemId}`);
-                        const deleteItem = document.getElementById(`delete_item_${itemId}`);
-                        const cropImage = document.getElementById(`crop_image_${itemId}`);
-                        copyItem.textContent = translation.copy_item;
-                        deleteItem.textContent = translation.delete_item;
-                        cropImage.textContent = translation.crop_image;
-
-                        // Set tooltip titles
-                        document.getElementById(`plus-btn-${itemId}`)?.setAttribute('title', translation.plus_btn_label);
-                        document.getElementById(`minus-btn-${itemId}`)?.setAttribute('title', translation.minus_btn_label);
-                        document.getElementById(`locate-btn-${itemId}`)?.setAttribute('title', translation.locate_btn_label);
-                        document.getElementById(`edit-btn-${itemId}`)?.setAttribute('title', translation.edit_btn_label);
-                        document.getElementById(`link-btn-${itemId}`)?.setAttribute('title', translation.link_btn_label);
-                    });
-
+                    // Item cards take their texts from t() and were rebuilt above
 
                     // Re-initialise tooltips with the translated titles (mouse devices only)
                     initialiseTooltips();
@@ -128,13 +107,13 @@
                     document.getElementById('edit_inventur_btn_label').textContent = translation.edit_btn_label;
                     document.getElementById('continue_inventur_btn_label').textContent = translation.continue_btn_label;
                     document.getElementById('cancel_inventur_btn_label').textContent = translation.cancel_btn_label;
-                    document.getElementById('save_inventur_btn_label').textContent = translation.save_btn_label;
+                    document.getElementById('save_inventur_btn_label').textContent = translation.done_btn_label || 'Done';
                     //Language Selector
                     document.getElementById('language_selector_label').textContent = translation.language_label;
                     
                     //Add Item Box
                     document.getElementById('item_name_label').textContent = translation.item_name_label || 'Item name';
-                    document.getElementById('item-modal-label').textContent = translation.add_item;
+                    updateItemModalMode();
                     document.getElementById('item_url_label').textContent = translation.item_url_label; 
                     document.getElementById('item_quantity_label').textContent = translation.item_quantity_label;  
                     document.getElementById('item_imageUrl_label').textContent = translation.item_imageUrl_label;  
@@ -163,13 +142,12 @@
                     document.getElementById('esp_rows_text').textContent = translation.esp_rows_text;
                     document.getElementById('esp_columns_text').textContent = translation.esp_columns_text;
                     document.getElementById('cancel_esp_btn_label').textContent = translation.cancel_btn_label;
-                    document.getElementById('add_esp_button').textContent = translation.add_btn_label;
+                    document.getElementById('add_esp_btn_label').textContent = translation.add_btn_label;
                     
                     
                     document.getElementById('cropAndSaveBtn').textContent = translation.cropAndSaveBtn;
                     document.getElementById('cropCancel').textContent = translation.cancel_btn_label;
                     document.getElementById('cropImageModalLabel').textContent = translation.cropImageModalLabel;
-                    document.getElementById('espDeleteModalLabel').textContent = translation.espDeleteModalLabel;
                     document.getElementById('sortBybox').textContent = translation.sortBybox;
                     document.getElementById('sortByid').textContent = translation.sortByid;
                     document.getElementById('sortByname').textContent = translation.sortByname;
@@ -186,6 +164,15 @@
                         const value = translation[el.dataset.i18nPlaceholder];
                         if (value) el.setAttribute('placeholder', value);
                     });
+                    document.getElementById('search').setAttribute('aria-label', translation.search);
+
+                    // Texts built in JavaScript
+                    if (typeof refreshTagMenu === 'function') refreshTagMenu();
+                    if (typeof populateESPMenu === 'function' && ESPs.length) {
+                        populateESPMenu(ESPs);
+                        toggleSelectedESP();
+                    }
+                    if (typeof updateTimeoutLabel === 'function') updateTimeoutLabel();
 
 
 

@@ -3,7 +3,9 @@ function populateEspTable() {
     const espTable = document.getElementById("esp_table");
 
     // Display loading state
-    espTable.innerHTML = '<tr><td colspan="3">Loading...</td></tr>';
+    if (!espTable.querySelector('tbody')) {
+        espTable.innerHTML = `<tr><td colspan="3" class="text-body-secondary">${escapeHtml(t('loading', 'Loading...'))}</td></tr>`;
+    }
 
     // Fetch and populate the ESP data into the table
     fetch("/api/esp")
@@ -11,10 +13,22 @@ function populateEspTable() {
         .then((data) => {
             const tableBody = document.createElement("tbody");
             ESPs = data;
+            espListLoaded = true;
             populateESPMenu(data);
-            if (typeof renderItems === 'function' && fetchedItems.length
-                && (sortState.key === 'ip' || sortState.key === 'position' || groupBy.startsWith('box'))) {
+            // Box names on cards, box sorting and grouping depend on the node list
+            if (typeof renderItems === 'function' && fetchedItems.length) {
                 renderItems();
+            } else if (typeof updateEmptyState === 'function') {
+                updateEmptyState();
+            }
+            if (data.length === 0) {
+                const row = document.createElement("tr");
+                const cell = document.createElement("td");
+                cell.colSpan = 3;
+                cell.className = "text-body-secondary";
+                cell.textContent = t('no_nodes_yet', 'No WLED nodes yet.');
+                row.appendChild(cell);
+                tableBody.appendChild(row);
             }
             data.forEach((esp) => {
                 const row = document.createElement("tr");
@@ -28,8 +42,8 @@ function populateEspTable() {
                 ipLink.href = `http://${esp.esp_ip}`;
                 ipLink.textContent = esp.esp_ip;
                 ipLink.target = "_blank"; // Opens link in a new window/tab
-                ipLink.setAttribute("data-bs-toggle", "tooltip");
-                ipLink.setAttribute("title", "WLED"); // Tooltip text
+                ipLink.rel = "noopener noreferrer";
+                ipLink.setAttribute("title", t('open_wled_label', 'Open the WLED web interface'));
                 cellIp.appendChild(ipLink);
 
                 const cellActions = document.createElement("td");
@@ -38,7 +52,9 @@ function populateEspTable() {
                 // Edit Button
                 const editButton = document.createElement("button");
                 editButton.type = "button";
-                editButton.classList.add("btn", "btn-link", "me-2", "p-0", "icon-n6px");
+                editButton.classList.add("btn", "btn-link", "me-1", "icon-n6px", "node-action-btn");
+                editButton.setAttribute("aria-label", `${t('edit_btn_label', 'Edit')}: ${esp.name}`);
+                editButton.title = t('edit_btn_label', 'Edit');
                 editButton.dataset.bsTarget = "#esp-modal";
                 editButton.dataset.bsMode = "edit";
                 editButton.dataset.bsEspId = esp.id;
@@ -56,13 +72,11 @@ function populateEspTable() {
                 // Delete Button
                 const deleteButton = document.createElement("button");
                 deleteButton.type = "button";
-                deleteButton.classList.add("btn", "btn-link", "me-2", "p-0", "icon-n6px");
-                deleteButton.dataset.bsTarget = "#esp-delete-modal";
-                deleteButton.dataset.bsEspId = esp.id;
-                deleteButton.dataset.bsEspIp = esp.esp_ip;
-                deleteButton.dataset.bsEspName = esp.name;
-                deleteButton.dataset.bsToggle = "modal";
+                deleteButton.classList.add("btn", "btn-link", "icon-n6px", "node-action-btn");
+                deleteButton.setAttribute("aria-label", `${t('delete_item', 'Delete')}: ${esp.name}`);
+                deleteButton.title = t('delete_item', 'Delete');
                 deleteButton.innerHTML = '<i data-lucide="trash" class="text-danger"></i>';
+                deleteButton.addEventListener('click', () => deleteEsp(esp));
 
                 cellActions.appendChild(editButton);
                 cellActions.appendChild(deleteButton);
@@ -82,7 +96,7 @@ function populateEspTable() {
         .catch((error) => {
             console.error(error);
             // Display an error message or handle the error accordingly
-            espTable.innerHTML = '<tr><td colspan="3">Failed to fetch data.</td></tr>';
+            espTable.innerHTML = `<tr><td colspan="3" class="text-danger">${escapeHtml(t('nodes_load_failed', 'Could not load the WLED nodes.'))}</td></tr>`;
         });
 }
 
@@ -131,69 +145,69 @@ document.getElementById("save-esp-button").addEventListener('click', () => {
                 "Content-Type": "application/json"
             },
             body: JSON.stringify(espItem),
-        }).then((response) => response.json()).then(() => {
-            setTimeout(() => {
-                populateEspTable();
-            }, 500);
-            const new_esp_modal = document.querySelector('#esp-modal');
-            const modal = bootstrap.Modal.getInstance(new_esp_modal);
-            modal.hide();
-        }).catch((error) => console.error(error));
+        }).then((response) => response.json().catch(() => ({})).then(data => ({ ok: response.ok, data })))
+          .then(({ ok, data }) => {
+            if (!ok) {
+                // Keep the form so nothing typed is lost
+                const espModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('esp-modal'));
+                if (!document.getElementById('esp-modal').classList.contains('show')) espModal.show();
+                showAlert('esp-error-alert', escapeHtml(data.error || 'Error'), 'esp');
+                return;
+            }
+            populateEspTable();
+            const modal = bootstrap.Modal.getInstance(document.querySelector('#esp-modal'));
+            if (modal) modal.hide();
+            showToast(tf('node_saved', 'Saved: {name}', { name: espItem.name }));
+        }).catch((error) => {
+            console.error(error);
+            showToast(t('server_unreachable', 'Could not reach the Spotlight Storage server.'), 'danger');
+        });
     };
 
     const existingESP = ESPs.find(esp => esp.name === name || esp.esp_ip === esp_ip || esp.name === esp_ip);
 
     if (existingESP && (espId == null || espId === '')) {
-        espId = existingESP.id;
-        // Hide the esp-modal
-        const espModal = bootstrap.Modal.getInstance(document.getElementById('esp-modal'));
-        espModal.hide();
-
-        // Show confirmation modal
-        const confirmationModal = new bootstrap.Modal(document.getElementById('esp-override-modal'));
-        document.getElementById('deviceNameSpan').textContent = existingESP.name;
-        document.getElementById('ipAddressSpan').textContent = existingESP.esp_ip;
-        confirmationModal.show();
-
-        document.getElementById('confirmOverride').addEventListener('click', () => {
+        // Ask on top of the form: cancelling keeps everything that was typed
+        confirmDialog({
+            title: t('esp_override_title', 'WLED node already exists'),
+            text: tf('esp_override_text', 'A WLED node with this name or IP address already exists: "{name}" ({ip}). Overwrite it with the new settings?',
+                { name: existingESP.name, ip: existingESP.esp_ip }),
+            ok: t('overwrite_btn_label', 'Overwrite'),
+        }).then(confirmed => {
+            if (!confirmed) return;
+            espId = existingESP.id;
             processESPItem();
-            confirmationModal.hide();
-        }, { once: true });
-
-        // Restore the esp-modal and user inputs if the user cancels the action
-        document.querySelector('#esp-override-modal .btn-secondary').addEventListener('click', () => {
-            espModal.show();
-            document.getElementById("esp_name").value = espItem.name;
-            document.getElementById("esp_ip").value = espItem.esp_ip;
-            document.getElementById("esp_rows").value = espItem.rows;
-            document.getElementById("esp_columns").value = espItem.cols;
-            document.getElementById("esp_starty").value = espItem.startTop;
-            document.getElementById("esp_startx").value = espItem.startLeft;
-            document.getElementById("esp_serpentine").value = espItem.serpentineDirection;
-            espId = "";
-        }, { once: true });
+        });
     } else {
         processESPItem();
     }
 });
 
-document.getElementById('esp-delete-modal').addEventListener('show.bs.modal', function (event) {
-    const button = event.relatedTarget;
-    const espName = button.getAttribute('data-bs-esp-name');
-    const ipAddress = button.getAttribute('data-bs-esp-ip');
-    // Set device name and IP address in the modal
-    setBoldText(document.getElementById('deviceNameSpan'), espName);
-    setBoldText(document.getElementById('ipAddressSpan'), ipAddress);
-    document.getElementById('confirmDelete').dataset.bsEspId = button.getAttribute('data-bs-esp-id');
+function deleteEsp(esp) {
+    const used = fetchedItems.filter(item => espForItem(item) === esp).length;
+    let text = tf('esp_delete_confirm', 'Delete the WLED node "{name}" ({ip})?', { name: esp.name, ip: esp.esp_ip });
+    if (used) text += ' ' + tf('esp_delete_items_hint', '{count} item(s) use this node and will not light up until you pick another node for them.', { count: used });
+    confirmDialog({ title: t('esp_delete_title', 'Delete WLED node?'), text, ok: t('delete_item', 'Delete') }).then(confirmed => {
+        if (!confirmed) return;
+        fetch(`/api/esp/${esp.id}`, { method: "DELETE" })
+            .then(response => {
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                populateEspTable();
+                showToast(tf('node_deleted', 'Deleted: {name}', { name: esp.name }));
+            })
+            .catch(error => {
+                console.error(error);
+                showToast(t('delete_failed_node', 'Could not delete the WLED node.'), 'danger');
+            });
+    });
+}
 
-});
 document.getElementById('esp-modal').addEventListener('show.bs.modal', function (event) {
     const button = event.relatedTarget;
-    const mode = button.getAttribute('data-bs-mode');
+    const mode = button ? button.getAttribute('data-bs-mode') : null;
     if (mode === "edit") {
-        document.getElementById('esp-modal-label').innerHTML = "Edit WLED";
-        document.getElementById('save-esp-button').innerHTML = "<span class=\"icon-n4px\"><i data-lucide=\"save\" class=\"me-2\"></i>Save</span>";
-        lucide.createIcons();
+        document.getElementById('esp-modal-label').textContent = t('edit_esp_label', 'Edit WLED node');
+        setEspSaveButton(t('save_btn_label', 'Save'), 'save');
         const espName = button.getAttribute('data-bs-esp-name');
         const ipAddress = button.getAttribute('data-bs-esp-ip');
         const espRows = button.getAttribute('data-bs-esp-rows');
@@ -201,7 +215,6 @@ document.getElementById('esp-modal').addEventListener('show.bs.modal', function 
         const espStartTop = button.getAttribute('data-bs-esp-start-y');
         const espStartLeft = button.getAttribute('data-bs-esp-start-x');
         const espSerpentineDirection = button.getAttribute('data-bs-esp-serpentinedirection');
-        console.log(espSerpentineDirection, espStartTop, espStartLeft);
         // Set device name and IP address in the modal
         document.getElementById('esp_name').value = espName;
         document.getElementById('esp_ip').value = ipAddress;
@@ -215,6 +228,13 @@ document.getElementById('esp-modal').addEventListener('show.bs.modal', function 
         document.getElementById('save-esp-button').dataset.bsEspId = button.getAttribute('data-bs-esp-id');
     }
 });
+
+function setEspSaveButton(label, icon) {
+    const button = document.getElementById('save-esp-button');
+    button.innerHTML = `<span class="icon-n4px"><i data-lucide="${icon}" class="me-2"></i></span><span id="add_esp_btn_label"></span>`;
+    document.getElementById('add_esp_btn_label').textContent = label;
+    lucide.createIcons({ nodes: [button] });
+}
 
 function setBoldText(element, text) {
     const bold = document.createElement('b');
@@ -238,25 +258,6 @@ document.getElementById('esp-modal').addEventListener('shown.bs.modal', function
     inputField.select();
     drawGrid("esp");
 });
-document.getElementById('confirmDelete').addEventListener('click', function () {
-    const espId = document.getElementById('confirmDelete').getAttribute('data-bs-esp-id');
-    // Delete item from the database
-    fetch(`/api/esp/${espId}`, {
-        method: "DELETE"
-    }).then(response => {
-        if (response.ok) {
-            console.log("Item deleted successfully");
-            setTimeout(function () {
-                populateEspTable();
-            }, 500);
-            const delete_esp_modal = document.querySelector('#esp-delete-modal');
-            const modal = bootstrap.Modal.getInstance(delete_esp_modal);
-            modal.hide();
-        }
-    }).catch(error => console.error(error));
-});
-
-
 document.getElementById('esp_rows').addEventListener('change', function () {
     drawGrid("esp");
 });
@@ -286,18 +287,17 @@ function updateRowColumnInputs() {
 
 document.getElementById('esp-modal').addEventListener('hidden.bs.modal', function () {
 
-    document.getElementById('esp-modal-label').innerHTML = "Add WLED"; // Set the modal label back to its initial state
-    document.getElementById('save-esp-button').innerHTML = "<span class=\"icon-n4px\"><i data-lucide=\"save\" class=\"me-2\"></i>Save</span>";
-    lucide.createIcons();
+    document.getElementById('esp-modal-label').textContent = t('add_esp_label', 'Add WLED node'); // Back to "add"
+    setEspSaveButton(t('add_btn_label', 'Add'), 'plus');
 
     // Clear input fields
     document.getElementById('esp_name').value = "";
     document.getElementById('esp_ip').value = "";
     document.getElementById('esp_rows').value = 4;
     document.getElementById('esp_columns').value = 4;
-    document.getElementById('esp_starty').selectedIndex = 1;
-    document.getElementById('esp_startx').selectedIndex = 1;
-    document.getElementById('esp_serpentine').selectedIndex = 1;
+    document.getElementById('esp_starty').selectedIndex = 0; // same defaults as the HTML (Top, Left, Horizontal)
+    document.getElementById('esp_startx').selectedIndex = 0;
+    document.getElementById('esp_serpentine').selectedIndex = 0;
     document.getElementById('esp_row_layout').value = "";
     updateRowColumnInputs();
 
@@ -315,6 +315,7 @@ document.getElementById('esp-modal').addEventListener('hidden.bs.modal', functio
 
 const espTabs = document.getElementById('espTabs');
 let ESPs = [];
+let espListLoaded = false;
 let filterESP = [];
 
 // Fetch ESP data from the server and populate the tabs
@@ -341,7 +342,7 @@ function createESPTab(name, onClickHandler, ip) {
     anchor.href = '#';
 
     if (name === "All Boxes") {
-        anchor.innerHTML = 'All Boxes';
+        anchor.textContent = t('all_boxes', 'All Boxes');
         anchor.classList.add('active');
     } else {
         anchor.textContent = `${name} `;

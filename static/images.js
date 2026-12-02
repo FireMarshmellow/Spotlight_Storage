@@ -17,7 +17,7 @@ async function uploadImage() {
         const response = await fetch('/upload', { body: formData, method: 'POST' });
         if (!response.ok) {
             const error = await response.json().catch(() => ({}));
-            alert(`Upload failed: ${error.error || response.status}`);
+            showToast(tf('upload_failed', 'Upload failed: {error}', { error: error.error || response.status }), 'danger');
             return null;
         }
         const imageURL = await response.text();
@@ -38,7 +38,7 @@ async function processCroppedImage(croppedImageFile, item) {
         const response = await fetch('/upload', { body: formData, method: 'POST' });
         if (!response.ok) {
             const error = await response.json().catch(() => ({}));
-            alert(`Upload failed: ${error.error || response.status}`);
+            showToast(tf('upload_failed', 'Upload failed: {error}', { error: error.error || response.status }), 'danger');
             return;
         }
         const imageURL = await response.text();
