@@ -3,6 +3,7 @@ optional login, WLED address/LED limits, input validation, upload cleanup."""
 import base64
 import json
 import os
+import secrets
 import time
 
 import pytest
@@ -11,6 +12,11 @@ import app as app_module
 import db
 import security
 from conftest import make_esp, make_item
+
+# Credentials are generated per test run: no fixed passwords in the repository
+TEST_PASSWORD = secrets.token_urlsafe(16)
+TEST_TOKEN = secrets.token_urlsafe(16)
+WRONG = secrets.token_urlsafe(16)
 
 ITEM = {'name': 'Part', 'link': '', 'image': '', 'position': '[1]', 'quantity': 1, 'ip': '10.0.0.5', 'tags': '[]'}
 
@@ -67,7 +73,7 @@ def _basic(user, password):
 def basic_auth(monkeypatch):
     monkeypatch.setenv('SPOTLIGHT_AUTH', 'basic')
     monkeypatch.setenv('SPOTLIGHT_AUTH_USER', 'maker')
-    monkeypatch.setenv('SPOTLIGHT_AUTH_PASSWORD', 's3cret')
+    monkeypatch.setenv('SPOTLIGHT_AUTH_PASSWORD', TEST_PASSWORD)
 
 
 def test_basic_login_protects_page_and_api(client, basic_auth):
@@ -75,9 +81,9 @@ def test_basic_login_protects_page_and_api(client, basic_auth):
         resp = client.get(path)
         assert resp.status_code == 401
         assert resp.headers['WWW-Authenticate'].startswith('Basic')
-    assert client.get('/', headers=_basic('maker', 'wrong')).status_code == 401
-    assert client.get('/', headers=_basic('maker', 's3cret')).status_code == 200
-    assert client.get('/api/items', headers=_basic('maker', 's3cret')).status_code == 200
+    assert client.get('/', headers=_basic('maker', WRONG)).status_code == 401
+    assert client.get('/', headers=_basic('maker', TEST_PASSWORD)).status_code == 200
+    assert client.get('/api/items', headers=_basic('maker', TEST_PASSWORD)).status_code == 200
 
 
 def test_health_check_works_without_login(client, basic_auth):
@@ -85,22 +91,22 @@ def test_health_check_works_without_login(client, basic_auth):
 
 
 def test_api_token_still_works_with_login(client, basic_auth, monkeypatch):
-    monkeypatch.setenv('SPOTLIGHT_API_TOKEN', 'ha-token')
-    assert client.get('/api/items', headers={'Authorization': 'Bearer ha-token'}).status_code == 200
+    monkeypatch.setenv('SPOTLIGHT_API_TOKEN', TEST_TOKEN)
+    assert client.get('/api/items', headers={'Authorization': f'Bearer {TEST_TOKEN}'}).status_code == 200
 
 
 def test_failed_logins_are_rate_limited(client, basic_auth):
     for _ in range(security.AUTH_FAILURE_LIMIT):
-        assert client.get('/api/items', headers=_basic('maker', 'guess')).status_code == 401
+        assert client.get('/api/items', headers=_basic('maker', WRONG)).status_code == 401
     # Even the right password is refused for a while after too many failures
-    assert client.get('/api/items', headers=_basic('maker', 's3cret')).status_code == 429
+    assert client.get('/api/items', headers=_basic('maker', TEST_PASSWORD)).status_code == 429
 
 
 def test_failed_tokens_are_rate_limited(client, monkeypatch):
-    monkeypatch.setenv('SPOTLIGHT_API_TOKEN', 'right')
+    monkeypatch.setenv('SPOTLIGHT_API_TOKEN', TEST_TOKEN)
     for _ in range(security.AUTH_FAILURE_LIMIT):
-        assert client.get('/api/items', headers={'X-API-Key': 'wrong'}).status_code == 401
-    assert client.get('/api/items', headers={'X-API-Key': 'right'}).status_code == 429
+        assert client.get('/api/items', headers={'X-API-Key': WRONG}).status_code == 401
+    assert client.get('/api/items', headers={'X-API-Key': TEST_TOKEN}).status_code == 429
 
 
 def test_misconfigured_login_fails_closed(client, monkeypatch):

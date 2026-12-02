@@ -9,11 +9,11 @@ services:
       # - SPOTLIGHT_ALLOWED_HOSTS=spotlight.example.com
       # Require a token for API calls (browser asks once, Home Assistant sends
       # "Authorization: Bearer <token>"). Works together with a login below.
-      # - SPOTLIGHT_API_TOKEN=change-me
+      # - SPOTLIGHT_API_TOKEN=<long random string>
       # Login with username/password:
       # - SPOTLIGHT_AUTH=basic
       # - SPOTLIGHT_AUTH_USER=admin
-      # - SPOTLIGHT_AUTH_PASSWORD=change-me
+      # - SPOTLIGHT_AUTH_PASSWORD=<choose a strong password>
       # Or let a login proxy sign people in (authentik, Pangolin, oauth2-proxy for
       # Google, ...). Only requests from SPOTLIGHT_TRUSTED_PROXIES are trusted.
       # - SPOTLIGHT_AUTH=proxy
