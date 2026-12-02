@@ -3,6 +3,7 @@ import io
 import json
 import threading
 import time
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -82,13 +83,22 @@ def test_security_headers(client):
     assert resp.headers['X-Frame-Options'] == 'DENY'
 
 
-def test_page_has_no_inline_scripts_and_pinned_cdn_assets(client):
+def test_page_has_no_inline_scripts_and_only_local_verified_libraries(client):
+    import base64
+    import hashlib
+    import os
+    import re
     html = client.get('/').get_data(as_text=True)
     assert '<script>' not in html and 'onclick=' not in html
-    assert '@latest' not in html
-    import re
-    for tag in re.findall(r'<(?:script|link)[^>]+(?:src|href)="https://[^"]+"[^>]*>', html):
-        assert 'integrity="sha384-' in tag, tag
+    # No third-party script or style hosts (CSP allows 'self' only)
+    assert not re.findall(r'<(?:script|link)[^>]+(?:src|href)="(?:https?:)?//[^"]+"', html)
+    # Every vendored file is checked with Subresource Integrity, and the hash matches the file
+    vendored = re.findall(r'<(?:script|link)[^>]+(?:src|href)="\.\./static/vendor/([^"]+)"[^>]*integrity="([^"]+)"', html)
+    assert len(vendored) == 8
+    for name, integrity in vendored:
+        with open(os.path.join(os.path.dirname(app_module.__file__), 'static', 'vendor', name), 'rb') as fh:
+            digest = 'sha384-' + base64.b64encode(hashlib.sha384(fh.read()).digest()).decode()
+        assert digest == integrity, name
 
 
 # ------------------------------------------------------------------- uploads
@@ -146,11 +156,13 @@ def fake_net(monkeypatch):
 
     monkeypatch.setattr(security, '_resolve', lambda host: {dns[host]} if host in dns else set())
 
-    def fake_get(url, **kwargs):
+    def fake_get(url, address, **kwargs):
         assert kwargs.get('timeout') and kwargs.get('allow_redirects') is False and kwargs.get('stream')
+        # The connection is pinned to the address that passed the public-address check
+        assert address == dns[urlsplit(url).hostname]
         return responses[url]
 
-    monkeypatch.setattr(security.requests, 'get', fake_get)
+    monkeypatch.setattr(security, '_pinned_get', fake_get)
     return responses
 
 

@@ -1,20 +1,51 @@
 services:
   spotlight-storage:
-    # All bundled languages are in the image. Uncomment "environment:" to use
-    # any of these options.
-    # environment:
-      # Optional: a folder with your own <code>.json files to add languages or
-      # change single strings (also uncomment its line under volumes).
-      # - TRANSLATIONS_DIR=/app/translations-custom
-      # Optional: require this token for all API calls (browser asks once,
-      # Home Assistant sends "Authorization: Bearer <token>").
-      # - SPOTLIGHT_API_TOKEN=change-me
-      # Optional: only answer on these host names/IPs (DNS-rebinding protection).
-      # - SPOTLIGHT_ALLOWED_HOSTS=192.168.1.20,spotlight.local
     image: mellowlabs/spotlight_storage:dev
+    # All options are optional; uncomment "environment:" and the lines you need.
+    # environment:
+      # --- Access -------------------------------------------------------------
+      # Reached through a domain name (reverse proxy)? Add it here. IP addresses,
+      # localhost and local names (*.local, *.lan, ...) always work.
+      # - SPOTLIGHT_ALLOWED_HOSTS=spotlight.example.com
+      # Require a token for API calls (browser asks once, Home Assistant sends
+      # "Authorization: Bearer <token>"). Works together with a login below.
+      # - SPOTLIGHT_API_TOKEN=change-me
+      # Login with username/password:
+      # - SPOTLIGHT_AUTH=basic
+      # - SPOTLIGHT_AUTH_USER=admin
+      # - SPOTLIGHT_AUTH_PASSWORD=change-me
+      # Or let a login proxy sign people in (authentik, Pangolin, oauth2-proxy for
+      # Google, ...). Only requests from SPOTLIGHT_TRUSTED_PROXIES are trusted.
+      # - SPOTLIGHT_AUTH=proxy
+      # - SPOTLIGHT_TRUSTED_PROXIES=172.18.0.0/16
+      # - SPOTLIGHT_AUTH_HEADER=Remote-User          # e.g. X-authentik-username, X-Forwarded-Email
+      # - SPOTLIGHT_AUTH_ALLOWED_USERS=me@example.com,partner@example.com
+      # --- WLED ---------------------------------------------------------------
+      # WLED nodes must be on the local network; set to 1 to allow other addresses.
+      # - SPOTLIGHT_ALLOW_PUBLIC_WLED=0
+      # Upper limit for the LED count a WLED node reports.
+      # - SPOTLIGHT_MAX_LEDS=
+      # --- Storage ------------------------------------------------------------
+      # Space for uploaded images (MB); unused images are cleaned up automatically.
+      # - SPOTLIGHT_MAX_UPLOADS_MB=1024
+      # A folder with your own <code>.json files to add languages or change single
+      # strings (also uncomment its line under volumes).
+      # - TRANSLATIONS_DIR=/app/translations-custom
     ports:
       - "5000:5000"
     restart: on-failure
+    # Hardening: no privilege escalation, only the capabilities the start-up
+    # script needs to fix volume ownership and switch to the unprivileged user.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETUID
+      - SETGID
     volumes:
       - ./data:/app/data
       - ./images:/app/images

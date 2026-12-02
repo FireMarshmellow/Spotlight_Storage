@@ -277,7 +277,8 @@ class Simulator:
                 continue
             if len(pending) >= 2:
                 start, stop = pending[-2], pending[-1]
-                for k in range(start, stop):
+                # Clamp to the strip so a huge range cannot keep the server busy
+                for k in range(max(start, 0), min(stop, self.seg["stop"] - offset)):
                     put(k, rgb)
                 nxt = stop
             elif len(pending) == 1:

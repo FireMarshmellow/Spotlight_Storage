@@ -30,13 +30,15 @@ RUN sh ./setup.sh && \
     # static/translations (older compose files) cannot hide them
     cp -r /app/static/translations /app/translations-builtin && \
     mkdir -p /app/data /app/images /app/logs && \
-    chown -R app:app /app && \
+    # Code stays owned by root (read-only for the app user); only the data
+    # folders are writable, so a bug cannot be used to change the program
+    chown -R app:app /app/data /app/images /app/logs && \
     echo "$(date "+%d.%m.%Y %T") Spotlight Storage Docker ${SPOTLIGHT_DOCKER_VERSION} Built from Spotlight Storage ${SPOTLIGHT_VERSION}" >> /build_date.info
 
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
 HEALTHCHECK --interval=60s --timeout=5s --start-period=20s \
-    CMD wget -q -O /dev/null http://127.0.0.1:5000/ || exit 1
+    CMD wget -q -O /dev/null http://127.0.0.1:5000/healthz || exit 1
 
 ENTRYPOINT ["/entrypoint.sh"]

@@ -1,3 +1,8 @@
 # Force LF so the shell scripts run inside the Linux container
 *.sh text eol=lf
 Dockerfile text eol=lf
+
+# Vendored libraries are checked with Subresource Integrity hashes: never
+# change their bytes (no line-ending conversion)
+static/vendor/** -text
+*.woff2 binary

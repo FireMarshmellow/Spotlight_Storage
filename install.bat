@@ -38,8 +38,8 @@ if %ERRORLEVEL% neq 0 (
 echo Docker-Engine is now running!
 
 :: Start the Docker Container
-echo Building container...
-docker-compose build
+echo Downloading the latest image...
+docker-compose pull
 
 echo Starting container...
 docker-compose up -d

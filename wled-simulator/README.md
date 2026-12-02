@@ -32,6 +32,7 @@ does not need editing.
 | `SPOTLIGHT_PORT`   | `5000`           | Spotlight Storage on your computer                   |
 | `WLED_SIM_PORT`    | `8080`           | First simulator page on your computer                |
 | `WLED_SIM2_PORT`   | `8081`           | Second simulator page on your computer               |
+| `PUBLISH_ADDRESS`  | `127.0.0.1`      | `0.0.0.0` to open the ports to your network (phone)  |
 
 All IPs must be inside `WLED_TEST_SUBNET`. After changing the network, run `docker compose down` once
 so Docker creates it again with the new range.

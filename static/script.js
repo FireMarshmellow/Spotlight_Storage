@@ -307,12 +307,10 @@ function createItem(item) {
     col.dataset.name = item.name;
     col.dataset.quantity = parseInt(item.quantity, 10);  // Store as numbers
     col.dataset.ip = item.ip;
-    if (!Array.isArray(item.position)) {
-        item.position = item.position.replace('[', '').replace(']', '');
-        item.position = item.position.split(',').map(Number).filter(num => !isNaN(num));
-    }
+    // Tolerate missing/odd values so one bad row cannot break the whole grid
+    item.position = itemPositions(item);
     col.dataset.position = item.position;
-    col.dataset.tags = item.tags;
+    col.dataset.tags = item.tags || '[]';
     col.dataset.articleNumber = item.article_number || "";
     col.dataset.storageLocation = item.storage_location || "";
     const metaParts = [];

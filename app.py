@@ -12,6 +12,7 @@ import security
 import time
 import os
 import threading
+from concurrent.futures import ThreadPoolExecutor, wait
 
 # Creating a Flask application instance
 app = Flask(__name__)
@@ -40,15 +41,23 @@ WLED_TIMEOUT = 2  # seconds for any request to a WLED controller
 
 @app.before_request
 def enforce_security():
+    # Unexpected public host names = DNS rebinding (see SPOTLIGHT_ALLOWED_HOSTS)
     error = security.check_host(request)
     if error:
         return jsonify({'error': error}), 400
     # Block requests a malicious website makes through a visitor's browser (CSRF)
     if security.needs_csrf_check(request) and security.is_cross_site(request):
         return jsonify({'error': 'Cross-site request blocked'}), 403
-    # Optional API token (SPOTLIGHT_API_TOKEN)
-    if not security.check_token(request):
-        return jsonify({'error': 'Missing or invalid API token'}), 401
+    # Optional login (SPOTLIGHT_AUTH) and API token (SPOTLIGHT_API_TOKEN)
+    failure = security.check_access(request)
+    if failure:
+        return jsonify({'error': failure.message}), failure.status, failure.headers
+
+
+@app.route('/healthz')
+def healthz():
+    """Container health check; reachable without login."""
+    return jsonify({'status': 'ok'})
 
 
 @app.after_request
@@ -107,9 +116,63 @@ def upload_file():
     if extension is None:
         return jsonify({'error': 'Only PNG, JPEG, GIF and WebP images can be uploaded'}), 400
     os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+    file.stream.seek(0, os.SEEK_END)
+    size = file.stream.tell()
+    file.stream.seek(0)
+    if uploads_size() + size > max_upload_storage():
+        cleanup_unused_uploads(min_age_seconds=0)
+        if uploads_size() + size > max_upload_storage():
+            return jsonify({'error': 'Image storage is full; delete unused images or raise SPOTLIGHT_MAX_UPLOADS_MB'}), 507
     filename = f'{uuid.uuid4().hex}.{extension}'
     file.save(os.path.join(app.config['UPLOAD_FOLDER'], filename))
     return url_for('download_image', name=filename)
+
+
+UPLOAD_NAME_RE = re.compile(r'^[0-9a-f]{32}\.(png|jpg|gif|webp)$')
+
+
+def max_upload_storage():
+    try:
+        megabytes = int(os.getenv('SPOTLIGHT_MAX_UPLOADS_MB', '1024'))
+    except ValueError:
+        megabytes = 1024
+    return max(megabytes, 1) * 1024 * 1024
+
+
+def _uploaded_files():
+    folder = app.config['UPLOAD_FOLDER']
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    return [os.path.join(folder, n) for n in names if UPLOAD_NAME_RE.match(n)]
+
+
+def uploads_size():
+    total = 0
+    for path in _uploaded_files():
+        try:
+            total += os.path.getsize(path)
+        except OSError:
+            pass
+    return total
+
+
+def cleanup_unused_uploads(min_age_seconds=3600):
+    """Delete uploaded images no item refers to. Fresh uploads (younger than
+    min_age_seconds) are kept: their item may not be saved yet."""
+    referenced = {os.path.basename(str(item.get('image') or '').split('?')[0]) for item in db.read_items()}
+    now = time.time()
+    removed = 0
+    for path in _uploaded_files():
+        try:
+            if os.path.basename(path) in referenced or now - os.path.getmtime(path) < min_age_seconds:
+                continue
+            os.remove(path)
+            removed += 1
+        except OSError:
+            continue
+    return removed
 
 
 @app.route('/api/tags', methods=['GET', 'POST'])
@@ -166,20 +229,9 @@ def settings():
         if not isinstance(data, dict):
             return jsonify({'error': 'Invalid settings'}), 400
         try:
-            data['brightness'] = min(max(int(data.get('brightness', 100)), 0), 100)
-            data['timeout'] = min(max(int(data.get('timeout', 5)), 0), 3600)
-        except (TypeError, ValueError):
-            return jsonify({'error': 'brightness and timeout must be numbers'}), 400
-        colors = data.get('colors')
-        if not isinstance(colors, list) or not 2 <= len(colors) <= 3 or not all(db.normalize_hex(c) for c in colors):
-            return jsonify({'error': 'colors must be [standby, front, back] as #rrggbb values'}), 400
-        data['colors'] = [db.normalize_hex(c) for c in colors]
-        if data.get('pulse_color') not in (None, '') and not db.normalize_hex(data['pulse_color']):
-            return jsonify({'error': 'pulse_color must be a #rrggbb value'}), 400
-        data['pulse_color'] = db.normalize_hex(data.get('pulse_color')) or db.DEFAULT_PULSE_COLOR
-        data['pulse_empty'] = bool(data.get('pulse_empty', True))
-        data.setdefault('lightMode', 'light')
-        data.setdefault('language', 'en')
+            data = db.clean_settings({k: v for k, v in data.items() if k in db.SETTINGS_FIELDS})
+        except ValueError as e:
+            return jsonify({'error': str(e)}), 400
         db.update_settings(data)  # Update settings in the database
         return jsonify({'success': True})
 
@@ -214,6 +266,7 @@ def import_backup():
         return jsonify({'error': 'File is not valid JSON'}), 400
     try:
         stats = db.import_data(data, mode)
+        cleanup_unused_uploads()
     except db.BackupError as e:
         return jsonify({'error': str(e)}), 400
     return jsonify({'success': True, 'mode': mode, **stats}), 200
@@ -276,35 +329,44 @@ def handle_esp(id):
 
 def validate_esp_payload(esp_data):
     """Return an error message for an invalid ESP payload, normalising the address in place."""
-    host = security.normalize_device_host(esp_data.get('esp_ip'))
+    if not isinstance(esp_data, dict):
+        return 'Invalid WLED node'
+    host, error = security.device_host_error(esp_data.get('esp_ip'))
     if host is None:
-        return 'esp_ip must be a plain IP address or host name (e.g. 192.168.1.50 or wled-box.local)'
+        return error
     esp_data['esp_ip'] = host
-    if not str(esp_data.get('name') or '').strip():
+    name = esp_data.get('name')
+    if not isinstance(name, str) or not name.strip():
         return 'name is required'
+    if len(name.strip()) > db.MAX_NAME_LENGTH:
+        return f'name is too long (max {db.MAX_NAME_LENGTH} characters)'
+    esp_data['name'] = name.strip()
     try:
-        if int(esp_data.get('rows')) < 1 or int(esp_data.get('cols')) < 1:
+        rows, cols = int(esp_data.get('rows')), int(esp_data.get('cols'))
+        if not (1 <= rows <= db.MAX_GRID and 1 <= cols <= db.MAX_GRID):
             raise ValueError
     except (TypeError, ValueError):
-        return 'rows and cols must be positive numbers'
+        return f'rows and cols must be numbers between 1 and {db.MAX_GRID}'
+    if len(str(esp_data.get('rowLayout') or '')) > 2000:
+        return 'drawer layout is too long'
+    # Missing layout fields get defaults instead of crashing; only known values are stored
+    for key, allowed in (('startTop', ('Top', 'Bottom')), ('startLeft', ('Left', 'Right')),
+                         ('serpentineDirection', ('Horizontal', 'Vertical'))):
+        value = esp_data.get(key) or allowed[0]
+        if value not in allowed:
+            return f"{key} must be one of {', '.join(allowed)}"
+        esp_data[key] = value
     return None
 
 
 def validate_item_payload(item):
-    """Return an error message for an invalid item payload."""
-    if not isinstance(item, dict) or not str(item.get('name') or '').strip():
-        return 'name is required'
-    if not security.is_safe_link(item.get('link')):
-        return 'link must be an http(s) URL'
-    if not security.is_safe_image_ref(item.get('image')):
-        return 'image must be an http(s) URL or an uploaded image path'
-    if item.get('placement') not in (None, '', 'front', 'back'):
-        return "placement must be 'front' or 'back'"
-    if item.get('locate_color') and not db.normalize_hex(item['locate_color']):
-        return 'locate_color must be empty (use the front/back colour) or a #rrggbb value'
-    item['placement'] = db.normalize_placement(item.get('placement'))
-    item['locate_color'] = db.normalize_hex(item.get('locate_color'))
-    return _validate_quantity(item)
+    """Return an error message for an invalid item payload; normalises it in place."""
+    try:
+        clean = db.clean_item(item)
+    except ValueError as e:
+        return str(e)
+    item.update(clean)
+    return None
 
 
 def _validate_quantity(data):
@@ -354,15 +416,18 @@ def item(id):
             if not security.is_safe_image_ref(data.get('image')):
                 return jsonify({'error': 'image must be an http(s) URL or an uploaded image path'}), 400
             db.update_item_image(id, data)
+            cleanup_unused_uploads()
         else:
             error = validate_item_payload(data)
             if error:
                 return jsonify({'error': error}), 400
             db.update_item(id, data)
+            cleanup_unused_uploads()
         return jsonify(dict(item))
 
     elif request.method == 'DELETE':
         db.delete_item(id)
+        cleanup_unused_uploads()
         return jsonify({'success': True})
     elif request.method == 'POST':
 
@@ -604,15 +669,30 @@ def _apply_quantity_change(item, data):
     return jsonify(item_to_api(item)), 200
 
 
-def send_request(target_ip, data, timeout=0.2):
-    host = security.normalize_device_host(target_ip)
+def wled_host(target):
+    """Normalised WLED address, or None when it must not be contacted."""
+    host, error = security.device_host_error(target)
     if host is None:
-        print(f"Refusing to contact invalid WLED address: {target_ip!r}")
+        print(f"Refusing to contact WLED address {target!r}: {error}")
+    return host
+
+
+def max_leds():
+    try:
+        return max(int(os.getenv('SPOTLIGHT_MAX_LEDS', '1995')), 1)
+    except ValueError:
+        return 1995
+
+
+def send_request(target_ip, data, timeout=0.2):
+    host = wled_host(target_ip)
+    if host is None:
         return
     url = f"http://{host}/json/state"
 
     try:
-        response = requests.post(url, json=data, timeout=timeout)
+        # Never follow redirects: a device must not send the server elsewhere
+        response = requests.post(url, json=data, timeout=timeout, allow_redirects=False)
         # Check for successful response, and handle accordingly
 
         if response.status_code == 200:
@@ -630,17 +710,19 @@ def send_request(target_ip, data, timeout=0.2):
 
 
 def get_total_leds(ip):
-    host = security.normalize_device_host(ip)
+    host = wled_host(ip)
     if host is None:
         return 0
     try:
-        response = requests.get(f"http://{host}/json/info", timeout=WLED_TIMEOUT)
+        response = requests.get(f"http://{host}/json/info", timeout=WLED_TIMEOUT, allow_redirects=False)
         response.raise_for_status()
         info = response.json()
-        return info['leds']['count']
+        count = int(info['leds']['count'])
+        # The device reports this number; never trust it with unbounded loops
+        return min(max(count, 0), max_leds())
     except (requests.RequestException, ValueError, KeyError, TypeError) as e:
         print(f"Error fetching total LEDs: {e}")
-        return 1000  # Default value if the request fails
+        return min(1000, max_leds())  # Default value if the request fails
 
 
 def set_leds(led_indices, color, off_color, ip, testing=False, pulse_color=None):
@@ -802,12 +884,32 @@ def hex_to_rgb(hex_color):
         return [0, 255, 0]
 
 
+# /led/on|off|party talk to every box; do it in parallel with an overall
+# deadline so many unreachable boxes cannot tie up the web server.
+WLED_FANOUT_WORKERS = 8
+WLED_FANOUT_DEADLINE = 6  # seconds
+
+
+def for_each_wled(ips, func):
+    if not ips:
+        return
+    pool = ThreadPoolExecutor(max_workers=min(WLED_FANOUT_WORKERS, len(ips)))
+    futures = [pool.submit(func, ip) for ip in ips]
+    done, not_done = wait(futures, timeout=WLED_FANOUT_DEADLINE)
+    for future in done:
+        if future.exception():
+            print(f"WLED request failed: {future.exception()}")
+    if not_done:
+        print(f"{len(not_done)} WLED node(s) did not answer in time")
+    pool.shutdown(wait=False, cancel_futures=True)
+
+
 @app.route('/led/on', methods=['POST'])
 def turn_led_on():
     set_global_settings()
     app.previous_positions = []  # Reset previous positions
     ips = get_unique_ips_from_database()
-    for ip in ips:
+    def apply(ip):
         total_leds = get_total_leds(ip)
         on_data = {
             "on": True,
@@ -861,6 +963,7 @@ def turn_led_on():
             ]
         }
         send_request(ip, on_data)
+    for_each_wled(ips, apply)
     return jsonify({'success': True})
 
 
@@ -869,7 +972,8 @@ def turn_led_on():
 def turn_led_off():
     ips = get_unique_ips_from_database()
     app.previous_positions = []  # Reset previous positions
-    for ip in ips:
+
+    def apply(ip):
         total_leds = get_total_leds(ip)
         on_data = {
             "on": False,
@@ -898,6 +1002,7 @@ def turn_led_off():
             ]
         }
         send_request(ip, on_data)
+    for_each_wled(ips, apply)
     return jsonify({'success': True})
 
 
@@ -907,7 +1012,8 @@ def turn_led_party():
     app.previous_positions = []  # Reset previous positions
     set_global_settings()
     ips = get_unique_ips_from_database()
-    for ip in ips:
+
+    def apply(ip):
         party_data = {"on": True, "bri": round(255 * app.brightness), "transition": 5, "mainseg": 0, "seg": [
             {"id": 0, "grp": 1, "spc": 0, "of": 0, "on": True, "frz": False, "bri": 255, "cct": 127, "set": 0,
              "col": [[255, 255, 255], [0, 0, 0], [0, 0, 0]], "fx": 9, "sx": 128, "ix": 128, "pal": 0, "c1": 128,
@@ -928,6 +1034,7 @@ def turn_led_party():
             {"stop": 0},
             {"stop": 0}]}
         send_request(ip, party_data)
+    for_each_wled(ips, apply)
     return jsonify()
 
 
@@ -1003,5 +1110,13 @@ def get_translation(lang):
 
 
 
+for _message in security.startup_warnings():
+    print(_message)
+
 if __name__ == '__main__':
-    app.run(host="0.0.0.0", debug=False)
+    # Production server (the Docker image starts waitress the same way)
+    try:
+        from waitress import serve
+        serve(app, host="0.0.0.0", port=5000)
+    except ImportError:
+        app.run(host="0.0.0.0", debug=False)

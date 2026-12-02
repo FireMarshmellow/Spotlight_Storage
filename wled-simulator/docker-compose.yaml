@@ -10,11 +10,13 @@
 #
 # Network and ports clash with something else? Copy .env.example to .env and
 # change the values there; this file does not need editing.
+# Ports are only reachable from this computer; set PUBLISH_ADDRESS=0.0.0.0 in
+# .env to test from a phone on your network.
 services:
   spotlight-storage:
     build: ..
     ports:
-      - "${SPOTLIGHT_PORT:-5000}:5000"
+      - "${PUBLISH_ADDRESS:-127.0.0.1}:${SPOTLIGHT_PORT:-5000}:5000"
     volumes:
       # Separate from your real ../data so testing never touches it
       - spotlight-test-data:/app/data
@@ -37,7 +39,7 @@ services:
       - ROW_LAYOUT=            # e.g. 6,6,6,3,3 for uneven drawers
       - LED_COUNT=0            # 0 = one LED per drawer
     ports:
-      - "${WLED_SIM_PORT:-8080}:80"
+      - "${PUBLISH_ADDRESS:-127.0.0.1}:${WLED_SIM_PORT:-8080}:80"
     volumes:
       - wled-sim-data:/data
     networks:
@@ -55,7 +57,7 @@ services:
       - COLS=6
       - ROW_LAYOUT=6,6,6,6,6,3,3
     ports:
-      - "${WLED_SIM2_PORT:-8081}:80"
+      - "${PUBLISH_ADDRESS:-127.0.0.1}:${WLED_SIM2_PORT:-8081}:80"
     volumes:
       - wled-sim-2-data:/data
     networks:

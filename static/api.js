@@ -47,7 +47,9 @@
     window.fetch = async function (input, init) {
         if (!isSameOrigin(input)) return originalFetch(input, init);
         const response = await originalFetch(input, withToken(init));
-        if (response.status !== 401) return response;
+        // Only ask for a token when the server says a token is what's missing
+        // (with SPOTLIGHT_AUTH the browser/login proxy handles signing in)
+        if (response.status !== 401 || response.headers.get('X-Spotlight-Auth') !== 'token') return response;
         const entered = await askForToken();
         return entered ? originalFetch(input, withToken(init)) : response;
     };

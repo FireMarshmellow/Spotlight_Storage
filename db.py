@@ -258,6 +258,173 @@ def normalize_placement(value):
     return 'back' if str(value or '').strip().lower() == 'back' else 'front'
 
 
+# ---------------------------------------------------------------------------
+# Validation shared by the API and backup import, so one bad write cannot
+# break the page or the API for everybody.
+# ---------------------------------------------------------------------------
+
+MAX_NAME_LENGTH = 200
+MAX_TEXT_LENGTH = 100        # article number, storage location, box reference
+MAX_URL_LENGTH = 2048
+MAX_POSITIONS = 10000
+MAX_POSITION_NUMBER = 100000
+MAX_TAGS = 50
+MAX_TAG_LENGTH = 50
+MAX_QUANTITY = 10 ** 9
+MAX_GRID = 1000              # rows / columns of a box
+LIGHT_MODES = ('light', 'dark', 'auto')
+
+
+def _text(value, field, max_length, required=False):
+    if value is None:
+        value = ''
+    if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+        raise ValueError(f'{field} must be text')
+    value = str(value).strip()
+    if required and not value:
+        raise ValueError(f'{field} is required')
+    if len(value) > max_length:
+        raise ValueError(f'{field} is too long (max {max_length} characters)')
+    return value
+
+
+def parse_positions(value):
+    """LED numbers as a list of ints from a list, JSON text or "1,2,3"."""
+    if value in (None, ''):
+        return []
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            value = [v for v in value.replace('[', '').replace(']', '').split(',') if v.strip()]
+    if not isinstance(value, list):
+        raise ValueError('position must be a list of LED numbers')
+    if len(value) > MAX_POSITIONS:
+        raise ValueError(f'position has too many LEDs (max {MAX_POSITIONS})')
+    positions = []
+    for entry in value:
+        if isinstance(entry, bool):
+            raise ValueError('position must be a list of LED numbers')
+        try:
+            number = int(str(entry).strip())
+        except ValueError:
+            raise ValueError('position must be a list of LED numbers')
+        if not 1 <= number <= MAX_POSITION_NUMBER:
+            raise ValueError(f'LED numbers must be between 1 and {MAX_POSITION_NUMBER}')
+        positions.append(number)
+    return positions
+
+
+def parse_tags(value):
+    """Tags as a list of strings from a list, JSON text or "a,b"."""
+    if value in (None, ''):
+        return []
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            value = value.split(',')
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise ValueError('tags must be a list of text')
+    tags = []
+    for tag in value:
+        if not isinstance(tag, (str, int, float)) or isinstance(tag, bool):
+            raise ValueError('tags must be a list of text')
+        tag = str(tag).strip()
+        if not tag:
+            continue
+        if len(tag) > MAX_TAG_LENGTH:
+            raise ValueError(f'a tag is too long (max {MAX_TAG_LENGTH} characters)')
+        if tag not in tags:
+            tags.append(tag)
+    if len(tags) > MAX_TAGS:
+        raise ValueError(f'too many tags (max {MAX_TAGS})')
+    return tags
+
+
+def clean_item(data):
+    """Validate and normalise an item. Returns a new dict or raises ValueError."""
+    if not isinstance(data, dict):
+        raise ValueError('item must be an object')
+    link = _text(data.get('link'), 'link', MAX_URL_LENGTH)
+    if not security.is_safe_link(link):
+        raise ValueError('link must be an http(s) URL')
+    image = _text(data.get('image'), 'image', MAX_URL_LENGTH)
+    if not security.is_safe_image_ref(image):
+        raise ValueError('image must be an http(s) URL or an uploaded image path')
+    placement = data.get('placement')
+    if placement not in (None, '', 'front', 'back'):
+        raise ValueError("placement must be 'front' or 'back'")
+    color = data.get('locate_color')
+    if color and not normalize_hex(color):
+        raise ValueError('locate_color must be empty (use the front/back colour) or a #rrggbb value')
+    quantity = data.get('quantity', 0)
+    if quantity in (None, ''):
+        quantity = 0
+    if isinstance(quantity, bool):
+        raise ValueError('quantity must be a whole number')
+    try:
+        quantity = min(max(int(str(quantity).strip()), 0), MAX_QUANTITY)
+    except ValueError:
+        raise ValueError('quantity must be a whole number')
+    return {
+        'name': _text(data.get('name'), 'name', MAX_NAME_LENGTH, required=True),
+        'link': link,
+        'image': image,
+        'position': json.dumps(parse_positions(data.get('position'))),
+        'quantity': quantity,
+        'ip': _text(data.get('ip'), 'ip', MAX_TEXT_LENGTH),
+        'tags': json.dumps(parse_tags(data.get('tags'))),
+        'article_number': _text(data.get('article_number'), 'article_number', MAX_TEXT_LENGTH),
+        'storage_location': _text(data.get('storage_location'), 'storage_location', MAX_TEXT_LENGTH),
+        'placement': normalize_placement(placement),
+        'locate_color': normalize_hex(color),
+    }
+
+
+_LANGUAGE_RE = __import__('re').compile(r'^[a-z]{2,3}([-_][A-Za-z0-9]{2,8})?$')
+
+
+def clean_settings(data, base=None):
+    """Validate settings (merged over `base`). Returns a new dict or raises ValueError."""
+    if not isinstance(data, dict):
+        raise ValueError('settings must be an object')
+    merged = {**(base or {}), **data}
+    try:
+        brightness = min(max(int(merged.get('brightness', 100)), 0), 100)
+        timeout = min(max(int(merged.get('timeout', 5)), 0), 3600)
+    except (TypeError, ValueError):
+        raise ValueError('brightness and timeout must be numbers')
+    colors = merged.get('colors')
+    if isinstance(colors, str):
+        try:
+            colors = json.loads(colors)
+        except ValueError:
+            colors = None
+    if not isinstance(colors, list) or not 2 <= len(colors) <= 3 or not all(normalize_hex(c) for c in colors):
+        raise ValueError('colors must be [standby, front, back] as #rrggbb values')
+    pulse_color = merged.get('pulse_color')
+    if pulse_color not in (None, '') and not normalize_hex(pulse_color):
+        raise ValueError('pulse_color must be a #rrggbb value')
+    light_mode = str(merged.get('lightMode') or 'light').lower()
+    if light_mode not in LIGHT_MODES:
+        raise ValueError(f"lightMode must be one of {', '.join(LIGHT_MODES)}")
+    language = str(merged.get('language') or 'en')
+    if not _LANGUAGE_RE.match(language):
+        raise ValueError('language must be a language code such as en or en-GB')
+    return {
+        'brightness': brightness,
+        'timeout': timeout,
+        'lightMode': light_mode,
+        'colors': [normalize_hex(c) for c in colors],
+        'language': language,
+        'pulse_empty': bool(merged.get('pulse_empty', True)),
+        'pulse_color': normalize_hex(pulse_color) or DEFAULT_PULSE_COLOR,
+    }
+
+
 def search_items(query):
     """Return items ranked by how well they match `query` (best first).
 
@@ -474,7 +641,15 @@ def read_settings():
             settings_dict = dict(zip([column[0] for column in cursor.description], settings))
             # Deserialize the colors field if it exists
             if 'colors' in settings_dict:
-                settings_dict['colors'] = json.loads(settings_dict['colors'])
+                try:
+                    settings_dict['colors'] = json.loads(settings_dict['colors'])
+                except (TypeError, ValueError):
+                    settings_dict['colors'] = None
+                if not isinstance(settings_dict['colors'], list) or \
+                        not all(normalize_hex(c) for c in settings_dict['colors']) or \
+                        not 2 <= len(settings_dict['colors']) <= 3:
+                    print("Settings had invalid colours, using defaults")
+                    settings_dict['colors'] = [DEFAULT_STANDBY_COLOR, DEFAULT_FRONT_COLOR, DEFAULT_BACK_COLOR]
                 # Databases from before front/back colours only stored [standby, locate]
                 if isinstance(settings_dict['colors'], list) and len(settings_dict['colors']) == 2:
                     settings_dict['colors'].append(DEFAULT_BACK_COLOR)
@@ -521,8 +696,13 @@ def get_all_tags():
         cursor.execute('SELECT tags FROM items')
         raw_tags = [tag['tags'] for tag in cursor.fetchall() if tag['tags']]
 
-        # Parse the JSON strings representing lists
-        tags = [tag for raw_tag in raw_tags for tag in json.loads(raw_tag)]
+        # Parse the JSON strings representing lists; skip broken rows instead of failing
+        tags = []
+        for raw_tag in raw_tags:
+            try:
+                tags.extend(parse_tags(raw_tag))
+            except ValueError:
+                continue
         # Count the occurrences of each tag
         tag_counts = Counter(tags)
         unique_tags_with_count = [{'tag': tag, 'count': count} for tag, count in tag_counts.items()]
@@ -610,29 +790,33 @@ def import_data(data, mode='merge'):
 
         if 'settings' in data:
             current = read_settings() or {}
-            merged = {**current, **{k: v for k, v in data['settings'].items() if k in SETTINGS_FIELDS}}
-            colors = merged.get('colors') or ['#00ff00', '#00ff00']
+            try:
+                merged = clean_settings({k: v for k, v in data['settings'].items() if k in SETTINGS_FIELDS},
+                                        base={k: current[k] for k in SETTINGS_FIELDS if k in current})
+            except ValueError as e:
+                raise BackupError(f'Invalid settings in backup: {e}')
             cur.execute('DELETE FROM settings')
             cur.execute('INSERT INTO settings (brightness, timeout, lightMode, colors, language, pulse_empty, '
                         'pulse_color) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                        [int(merged.get('brightness', 100)), int(merged.get('timeout', 5)),
-                         merged.get('lightMode', 'light'),
-                         json.dumps(colors) if not isinstance(colors, str) else colors,
-                         merged.get('language', 'en'),
-                         1 if merged.get('pulse_empty', True) else 0,
-                         normalize_hex(merged.get('pulse_color')) or DEFAULT_PULSE_COLOR])
+                        [merged['brightness'], merged['timeout'], merged['lightMode'], json.dumps(merged['colors']),
+                         merged['language'], 1 if merged['pulse_empty'] else 0, merged['pulse_color']])
             stats['settings'] = True
 
         if 'esps' in data:
             if mode == 'replace':
                 cur.execute('DELETE FROM esp')
             for esp in data['esps']:
-                host = security.normalize_device_host(esp['esp_ip'])
+                host, error = security.device_host_error(esp['esp_ip'])
                 if host is None:
-                    raise BackupError(f"Invalid WLED address in backup: {esp['esp_ip']!r}")
+                    raise BackupError(f"Invalid WLED address in backup ({esp['esp_ip']!r}): {error}")
                 esp['esp_ip'] = host
+                name = _text(esp.get('name'), 'name', MAX_NAME_LENGTH, required=True)
+                rows, cols = int(esp.get('rows') or 1), int(esp.get('cols') or 1)
+                if not (1 <= rows <= MAX_GRID and 1 <= cols <= MAX_GRID):
+                    raise BackupError(f'WLED node {name!r}: rows and cols must be between 1 and {MAX_GRID}')
+                esp['name'] = name
                 values = [
-                    esp['name'], esp['esp_ip'], int(esp.get('rows') or 1), int(esp.get('cols') or 1),
+                    esp['name'], esp['esp_ip'], rows, cols,
                     esp.get('start_top') or 'Top', esp.get('start_left') or 'Left',
                     esp.get('serpentine_direction') or 'Horizontal',
                     normalize_row_layout(esp.get('row_layout')), normalize_colors(esp.get('locate_colors')),
@@ -655,27 +839,21 @@ def import_data(data, mode='merge'):
             if mode == 'replace':
                 cur.execute('DELETE FROM items')
             for item in data['items']:
-                position = item.get('position')
-                if not isinstance(position, str):
-                    position = json.dumps(position or [])
-                tags = item.get('tags')
-                if tags is not None and not isinstance(tags, str):
-                    tags = json.dumps(tags)
-                # Never import script-capable links (javascript:, data:, ...)
-                link = item.get('link') or ''
-                image = item.get('image') or ''
-                link = link if security.is_safe_link(link) else ''
-                image = image if security.is_safe_image_ref(image) else ''
-                values = [
-                    item['name'], link, image, position,
-                    int(item.get('quantity') or 0), item.get('ip') or '', tags or '[]',
-                    item.get('article_number') or '', item.get('storage_location') or '',
-                    normalize_placement(item.get('placement')), normalize_hex(item.get('locate_color')),
-                ]
+                # Never import script-capable links (javascript:, data:, ...): drop them
+                item = dict(item)
+                if not security.is_safe_link(item.get('link') or ''):
+                    item['link'] = ''
+                if not security.is_safe_image_ref(item.get('image') or ''):
+                    item['image'] = ''
+                try:
+                    clean = clean_item(item)
+                except ValueError as e:
+                    raise BackupError(f"Item {str(item.get('name'))[:60]!r}: {e}")
+                values = [clean[k] for k in ITEM_FIELDS]
                 existing = None
                 if mode == 'merge':
                     existing = cur.execute('SELECT id FROM items WHERE name = ? AND ip = ?',
-                                           [item['name'], item.get('ip') or '']).fetchone()
+                                           [clean['name'], clean['ip']]).fetchone()
                 if existing:
                     cur.execute('UPDATE items SET name = ?, link = ?, image = ?, position = ?, quantity = ?, ip = ?, '
                                 'tags = ?, article_number = ?, storage_location = ?, placement = ?, locate_color = ? '

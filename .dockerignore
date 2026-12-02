@@ -20,3 +20,15 @@ requirements-dev.txt
 **/__pycache__
 
 wled-simulator
+
+# Local data, uploads and tooling never go into the image
+images
+logs
+*.db
+data.db
+esp.db
+settings.db
+.idea
+.vscode
+.claude
+tests
