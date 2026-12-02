@@ -18,3 +18,5 @@ pytest.ini
 requirements-dev.txt
 .pytest_cache
 **/__pycache__
+
+wled-simulator

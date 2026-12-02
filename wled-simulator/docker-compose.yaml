@@ -1,0 +1,69 @@
+# Test setup: Spotlight Storage (built from this repo) + a simulated WLED node.
+#
+#   cd wled-simulator
+#   docker compose up --build
+#
+# Spotlight Storage: http://localhost:5000
+# Simulator page:    http://localhost:8080
+# In Spotlight Storage, add a WLED node with IP 172.30.0.10.
+services:
+  spotlight-storage:
+    build: ..
+    ports:
+      - "5000:5000"
+    volumes:
+      # Separate from your real ../data so testing never touches it
+      - spotlight-test-data:/app/data
+      - spotlight-test-images:/app/images
+    networks:
+      wled-test:
+        ipv4_address: 172.30.0.2
+
+  wled-sim:
+    build: .
+    environment:
+      # Starting layout; change it live on the simulator page.
+      # Once changed there it is saved in the volume and overrides these.
+      - WLED_NAME=Shelf A
+      - ROWS=9
+      - COLS=5
+      - START_Y=top            # top | bottom
+      - START_X=left           # left | right
+      - SERPENTINE=horizontal  # horizontal | vertical
+      - ROW_LAYOUT=            # e.g. 6,6,6,3,3 for uneven drawers
+      - LED_COUNT=0            # 0 = one LED per drawer
+    ports:
+      - "8080:80"
+    volumes:
+      - wled-sim-data:/data
+    networks:
+      wled-test:
+        ipv4_address: 172.30.0.10
+
+  # A second shelf: uncomment, then add 172.30.0.11 in Spotlight Storage.
+  # wled-sim-2:
+  #   build: .
+  #   environment:
+  #     - WLED_NAME=Shelf B
+  #     - ROWS=7
+  #     - COLS=6
+  #     - ROW_LAYOUT=6,6,6,6,6,3,3
+  #   ports:
+  #     - "8081:80"
+  #   volumes:
+  #     - wled-sim-2-data:/data
+  #   networks:
+  #     wled-test:
+  #       ipv4_address: 172.30.0.11
+
+networks:
+  wled-test:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  spotlight-test-data:
+  spotlight-test-images:
+  wled-sim-data:
+  # wled-sim-2-data:
