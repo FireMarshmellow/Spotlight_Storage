@@ -26,11 +26,14 @@ def test_api_is_open_when_no_token_configured(client):
 
 
 def test_token_required_when_configured(client, monkeypatch):
-    monkeypatch.setenv('SPOTLIGHT_API_TOKEN', 's3cret')
+    import secrets
+    token = secrets.token_urlsafe(16)          # generated per run: no fixed secrets in the repo
+    monkeypatch.setenv('SPOTLIGHT_API_TOKEN', token)
+    security.reset_auth_failures()
     assert client.get('/api/items').status_code == 401
-    assert client.get('/api/items', headers={'X-API-Key': 'wrong'}).status_code == 401
-    assert client.get('/api/items', headers={'X-API-Key': 's3cret'}).status_code == 200
-    assert client.get('/api/items', headers={'Authorization': 'Bearer s3cret'}).status_code == 200
+    assert client.get('/api/items', headers={'X-API-Key': secrets.token_urlsafe(16)}).status_code == 401
+    assert client.get('/api/items', headers={'X-API-Key': token}).status_code == 200
+    assert client.get('/api/items', headers={'Authorization': f'Bearer {token}'}).status_code == 200
     assert client.post('/led/off').status_code == 401
     assert client.post('/upload').status_code == 401
     assert client.get('/proxy-image?url=http://example.com/a.png').status_code == 401
