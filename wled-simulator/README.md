@@ -14,8 +14,27 @@ docker compose up --build
 - Spotlight Storage: <http://localhost:5000> (built from this repo, with its own test database)
 - Simulator page: <http://localhost:8080>
 
-In Spotlight Storage, add a WLED node with IP **`172.30.0.10`** and the same rows, columns, start corner
+In Spotlight Storage, add a WLED node with IP **`172.31.0.10`** and the same rows, columns, start corner
 and serpentine direction as on the simulator page. Then locate an item and watch the simulator page.
+
+## Network and ports
+
+If the network `172.31.0.0/24` or a port is already used on your machine, copy `.env.example` to `.env`
+in this folder and change the values. Docker Compose reads `.env` on its own, so `docker-compose.yaml`
+does not need editing.
+
+| Variable           | Default          | Meaning                                              |
+|--------------------|------------------|------------------------------------------------------|
+| `WLED_TEST_SUBNET` | `172.31.0.0/24`  | Docker network for the test setup                    |
+| `SPOTLIGHT_IP`     | `172.31.0.2`     | Spotlight Storage's address on that network          |
+| `WLED_SIM_IP`      | `172.31.0.10`    | First simulator: enter this IP in Spotlight Storage  |
+| `WLED_SIM2_IP`     | `172.31.0.11`    | Second simulator (see below)                         |
+| `SPOTLIGHT_PORT`   | `5000`           | Spotlight Storage on your computer                   |
+| `WLED_SIM_PORT`    | `8080`           | First simulator page on your computer                |
+| `WLED_SIM2_PORT`   | `8081`           | Second simulator page on your computer               |
+
+All IPs must be inside `WLED_TEST_SUBNET`. After changing the network, run `docker compose down` once
+so Docker creates it again with the new range.
 
 ## The simulator page
 
@@ -46,7 +65,13 @@ These set the starting layout. Once you change the layout on the page, the saved
 
 ## More than one shelf
 
-Uncomment `wled-sim-2` in `docker-compose.yaml`. It gets IP `172.30.0.11` and its page is on port 8081.
+Start the second simulator with its profile:
+
+```sh
+docker compose --profile second-shelf up --build
+```
+
+It gets IP `172.31.0.11` (`WLED_SIM2_IP`) and its page is on port 8081 (`WLED_SIM2_PORT`).
 
 ## Running Spotlight Storage outside Docker
 
